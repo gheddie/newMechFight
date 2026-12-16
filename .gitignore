@@ -1,24 +1,22 @@
-# Godot 4+ spezifische Cache- und Temp-Dateien
+# Godot 4.x Cache & Build-Dateien
 .godot/
-
-# Godot-spezifische Dateien (falls vorhanden)
-export.cfg
-export_presets.cfg
-
-# Übersetzungs-Dateien (optional, falls automatisch generiert)
 *.translation
-
-# Mono / C# Build-Ordner (falls C# genutzt wird)
 .mono/
 data_*/
 mono_crash.*.json
 
-# Typische Export-Ordner (falls du deine Builds unter /builds oder /export ablegst)
-builds/
-export/
+# Blender Backup-Dateien (behält .blend, ignoriert automatische Backups)
+*.blend1
+*.blend2
+*.blend@
 
-# Betriebssystem-Dateien (Windows / macOS / Linux)
-.DS_Store
+# Python Cache (für Export-Skripte)
+__pycache__/
+*.py[cod]
+
+# Windows & macOS Systemdateien
 Thumbs.db
-desktop.ini
-*~
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
