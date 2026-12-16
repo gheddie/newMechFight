@@ -34,12 +34,8 @@ extends CharacterBody3D
 @export var turn_anim_speed: float = 1.2 ## Basis-Geschwindigkeit der Turn-Animation beim Drehen auf der Stelle
 @export var blend_smoothness: float = 10.0 ## Weichheit des Übergangs zwischen Stehen, Drehen & Laufen
 
-@export_group("Kamera & Zoom")
+@export_group("Kamera")
 @export var camera_default_pitch_deg: float = -12.0 ## Standard-Neigung der Kamera hinter dem Torso
-@export var min_zoom: float = 1.2
-@export var max_zoom: float = 8.0
-@export var zoom_step: float = 0.4
-@export var zoom_smoothness: float = 12.0
 
 const RUN_LOOP_DURATION: float = 1.6
 const LOCK_TOLERANCE_ANGLE_DEG: float = 4.5 ## Einstellbarer Toleranz-Winkel (in Grad) um den Zielstrahl für den Lock-On
@@ -65,7 +61,6 @@ var current_move_blend: float = 0.0
 var current_turn_blend: float = 0.0
 var torso_yaw: float = 0.0
 var is_centering_torso: bool = false
-var target_zoom: float = 2.5
 
 # Normierte 2D-Koordinate innerhalb der Einheits-Kreisscheibe (Länge <= 1.0):
 var aim_disc_pos: Vector2 = Vector2.ZERO
@@ -88,7 +83,6 @@ var cone_material: StandardMaterial3D
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	spring_arm.add_excluded_object(get_rid())
-	target_zoom = clamp(spring_arm.spring_length, min_zoom, max_zoom)
 	
 	# 0. MechWarrior-HUD instanziieren
 	hud = MechHudScript.new()
@@ -248,11 +242,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		time_since_mouse_move = 0.0
 
 	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			target_zoom = clamp(target_zoom - zoom_step, min_zoom, max_zoom)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			target_zoom = clamp(target_zoom + zoom_step, min_zoom, max_zoom)
-		elif event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_try_fire_missiles()
 		elif Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -265,8 +255,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _physics_process(delta: float) -> void:
-	spring_arm.spring_length = lerpf(spring_arm.spring_length, target_zoom, zoom_smoothness * delta)
-
 	if missile_cooldown_timer > 0.0:
 		missile_cooldown_timer = maxf(missile_cooldown_timer - delta, 0.0)
 

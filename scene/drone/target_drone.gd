@@ -13,6 +13,8 @@ enum MovementMode {
 @export_group("Lebenspunkte & Treffer")
 @export var max_hp: float = 100.0
 @export var hit_flash_duration: float = 0.12
+@export var health_bar_height_offset: float = 0.65 ## Höhe des Lebensbalkens über der Drohne (in Metern)
+@export var show_health_bar_when_full: bool = true ## Zeigt den Lebensbalken auch bei 100% HP an
 
 @export_group("Flugverhalten")
 @export var movement_mode: MovementMode = MovementMode.PATROL_LINE
@@ -34,6 +36,12 @@ var flash_timer: float = 0.0
 @onready var collision_shape: CollisionShape3D = $CollisionShape3D
 var base_material: StandardMaterial3D
 
+# 3D-Lebensbalken (SubViewport + ProgressBar -> Sprite3D)
+var hp_viewport: SubViewport
+var hp_progress_bar: ProgressBar
+var hp_fill_style: StyleBoxFlat
+var hp_sprite: Sprite3D
+
 func _ready() -> void:
 	add_to_group("target_drones")
 	spawn_position = global_position
@@ -43,6 +51,76 @@ func _ready() -> void:
 	if mesh_instance and mesh_instance.get_active_material(0) is StandardMaterial3D:
 		base_material = mesh_instance.get_active_material(0).duplicate()
 		mesh_instance.set_surface_override_material(0, base_material)
+
+	_setup_health_bar()
+	_update_health_bar()
+
+func _setup_health_bar() -> void:
+	hp_viewport = SubViewport.new()
+	hp_viewport.name = "HealthBarViewport"
+	hp_viewport.size = Vector2i(120, 16)
+	hp_viewport.transparent_bg = true
+	hp_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(hp_viewport)
+
+	hp_progress_bar = ProgressBar.new()
+	hp_progress_bar.name = "HealthProgressBar"
+	hp_progress_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hp_progress_bar.show_percentage = false
+	hp_progress_bar.min_value = 0.0
+	hp_progress_bar.max_value = max_hp
+	hp_progress_bar.value = current_hp
+
+	var bg_style := StyleBoxFlat.new()
+	bg_style.bg_color = Color(0.05, 0.08, 0.11, 0.85)
+	bg_style.border_width_left = 2
+	bg_style.border_width_top = 2
+	bg_style.border_width_right = 2
+	bg_style.border_width_bottom = 2
+	bg_style.border_color = Color(0.15, 0.88, 1.0, 0.7)
+	bg_style.corner_radius_top_left = 3
+	bg_style.corner_radius_top_right = 3
+	bg_style.corner_radius_bottom_right = 3
+	bg_style.corner_radius_bottom_left = 3
+
+	hp_fill_style = StyleBoxFlat.new()
+	hp_fill_style.bg_color = Color(0.25, 1.0, 0.45, 0.95)
+	hp_fill_style.corner_radius_top_left = 2
+	hp_fill_style.corner_radius_top_right = 2
+	hp_fill_style.corner_radius_bottom_right = 2
+	hp_fill_style.corner_radius_bottom_left = 2
+
+	hp_progress_bar.add_theme_stylebox_override("background", bg_style)
+	hp_progress_bar.add_theme_stylebox_override("fill", hp_fill_style)
+	hp_viewport.add_child(hp_progress_bar)
+
+	hp_sprite = Sprite3D.new()
+	hp_sprite.name = "HealthBarSprite"
+	hp_sprite.texture = hp_viewport.get_texture()
+	hp_sprite.position = Vector3(0.0, health_bar_height_offset, 0.0)
+	hp_sprite.pixel_size = 0.0085
+	hp_sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	hp_sprite.no_depth_test = true
+	hp_sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(hp_sprite)
+
+func _update_health_bar() -> void:
+	if not hp_progress_bar or not hp_sprite:
+		return
+
+	hp_progress_bar.max_value = max_hp
+	hp_progress_bar.value = current_hp
+
+	var ratio := clampf(current_hp / maxf(max_hp, 0.01), 0.0, 1.0)
+	hp_sprite.visible = show_health_bar_when_full or (ratio < 0.999)
+
+	if hp_fill_style:
+		if ratio > 0.5:
+			hp_fill_style.bg_color = Color(0.25, 1.0, 0.45, 0.95) # Taktik-Grün
+		elif ratio > 0.25:
+			hp_fill_style.bg_color = Color(1.0, 0.72, 0.12, 0.95) # Warn-Orange
+		else:
+			hp_fill_style.bg_color = Color(1.0, 0.18, 0.18, 0.98) # Kritisch-Rot
 
 func _physics_process(delta: float) -> void:
 	if is_destroyed:
@@ -84,6 +162,8 @@ func take_damage(amount: float) -> void:
 		return
 
 	current_hp = maxf(current_hp - amount, 0.0)
+	_update_health_bar()
+
 	flash_timer = hit_flash_duration
 	if base_material:
 		base_material.albedo_color = Color(1.0, 0.25, 0.2)
@@ -103,7 +183,69 @@ func _update_hit_flash(delta: float) -> void:
 			base_material.emission_enabled = true
 			base_material.emission = Color(0.05, 0.25, 0.6)
 
+func _spawn_explosion() -> void:
+	var root := get_parent()
+	if not root:
+		return
+
+	var pos := global_position
+
+	# 1. Expandierende Feuerball-Kugel (per Tween skaliert & ausgeblendet)
+	var fireball := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.35
+	sphere.height = 0.7
+	fireball.mesh = sphere
+	fireball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var fb_mat := StandardMaterial3D.new()
+	fb_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fb_mat.albedo_color = Color(1.0, 0.65, 0.15, 0.95)
+	fireball.material_override = fb_mat
+
+	root.add_child(fireball)
+	fireball.global_position = pos
+
+	var tween := fireball.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(fireball, "scale", Vector3.ONE * 3.4, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(fb_mat, "albedo_color", Color(1.0, 0.2, 0.05, 0.0), 0.32)
+	tween.chain().tween_callback(fireball.queue_free)
+
+	# 2. Wegfliegende Funken-Partikel (CPUParticles3D)
+	var particles := CPUParticles3D.new()
+	particles.emitting = true
+	particles.one_shot = true
+	particles.explosiveness = 1.0
+	particles.amount = 24
+	particles.lifetime = 0.55
+	particles.direction = Vector3.UP
+	particles.spread = 180.0
+	particles.initial_velocity_min = 3.5
+	particles.initial_velocity_max = 8.5
+	particles.gravity = Vector3(0.0, -9.8, 0.0)
+	particles.scale_amount_min = 0.6
+	particles.scale_amount_max = 1.3
+
+	var spark_mesh := BoxMesh.new()
+	spark_mesh.size = Vector3(0.09, 0.09, 0.09)
+	var spark_mat := StandardMaterial3D.new()
+	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_mat.albedo_color = Color(1.0, 0.78, 0.2)
+	spark_mesh.material = spark_mat
+	particles.mesh = spark_mesh
+
+	root.add_child(particles)
+	particles.global_position = pos
+
+	particles.get_tree().create_timer(0.8).timeout.connect(func():
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
+
 func _destroy_drone() -> void:
 	is_destroyed = true
+	_spawn_explosion()
 	destroyed.emit(self)
 	queue_free()
