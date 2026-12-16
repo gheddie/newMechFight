@@ -12,7 +12,6 @@ enum MovementMode {
 
 @export_group("Lebenspunkte & Treffer")
 @export var max_hp: float = 100.0
-@export var respawn_time: float = 3.0 ## Zeit bis zum Wiedererscheinen (0 = kein Respawn)
 @export var hit_flash_duration: float = 0.12
 
 @export_group("Flugverhalten")
@@ -106,24 +105,5 @@ func _update_hit_flash(delta: float) -> void:
 
 func _destroy_drone() -> void:
 	is_destroyed = true
-	visible = false
-	collision_shape.set_deferred("disabled", true)
 	destroyed.emit(self)
-
-	if respawn_time > 0.0:
-		await get_tree().create_timer(respawn_time).timeout
-		_respawn()
-	else:
-		queue_free()
-
-func _respawn() -> void:
-	global_position = spawn_position
-	global_transform.basis = spawn_basis
-	current_hp = max_hp
-	time_passed = 0.0
-	is_destroyed = false
-	visible = true
-	collision_shape.set_deferred("disabled", false)
-	if base_material:
-		base_material.albedo_color = Color(0.18, 0.55, 0.95)
-		base_material.emission = Color(0.05, 0.25, 0.6)
+	queue_free()

@@ -20,6 +20,15 @@ extends CharacterBody3D
 @export var keep_lock_in_cone: bool = true ## Behält den aktiven Lock (rotes Dreieck) bei, solange die Drohne im 30°-Kegel und in Reichweite bleibt
 @export var show_aim_cone: bool = false ## Zeigt den 30°-Kegel halbtransparent in der 3D-Welt an
 
+@export_group("Zielsuchende Raketen (LRM)")
+@export var missile_salvo_count: int = 4 ## Anzahl Raketen pro Salve
+@export var missile_salvo_interval: float = 0.09 ## Zeitabstand zwischen den Raketen einer Salve (s)
+@export var missile_cooldown: float = 2.2 ## Nachladezeit nach einer Salve (s)
+@export var missile_damage: float = 35.0 ## Schaden pro Rakete (3x35 = 105 -> Drohne zerstört)
+@export var missile_speed: float = 22.0 ## Fluggeschwindigkeit (m/s)
+@export var missile_turn_rate: float = 6.5 ## Wendigkeit der Raketen
+@export var require_lock_to_fire: bool = true ## Feuert nur bei abgeschlossenem roten Lock-On
+
 @export_group("Animations-Kalibrierung")
 @export_range(0.2, 5.0, 0.05) var stride_length: float = 1.6
 @export var turn_anim_speed: float = 1.2 ## Basis-Geschwindigkeit der Turn-Animation beim Drehen auf der Stelle
@@ -34,6 +43,7 @@ extends CharacterBody3D
 
 const RUN_LOOP_DURATION: float = 1.6
 const MechHudScript = preload("res://scene/robot/mech_hud.gd")
+const HomingMissileScript = preload("res://scene/robot/homing_missile.gd")
 
 @onready var mech_model: Node3D = $Mech_v5
 @onready var camera_pivot: Node3D = $CameraPivot
@@ -65,6 +75,10 @@ var hovered_drone: Node3D = null
 var locked_target: Node3D = null
 var lock_progress: float = 0.0
 var is_aiming_at_drone: bool = false
+
+# Raketenwerfer-Status
+var missile_cooldown_timer: float = 0.0
+var is_firing_salvo: bool = false
 
 # Optionale 3D-Visualisierung für den 30°-Kegel vom Kopf
 var cone_mesh_instance: MeshInstance3D
@@ -237,6 +251,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			target_zoom = clamp(target_zoom - zoom_step, min_zoom, max_zoom)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			target_zoom = clamp(target_zoom + zoom_step, min_zoom, max_zoom)
+		elif event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_try_fire_missiles()
 		elif Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -249,6 +265,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	spring_arm.spring_length = lerpf(spring_arm.spring_length, target_zoom, zoom_smoothness * delta)
+
+	if missile_cooldown_timer > 0.0:
+		missile_cooldown_timer = maxf(missile_cooldown_timer - delta, 0.0)
 
 	if not is_on_floor():
 		velocity += get_gravity() * delta
@@ -425,7 +444,51 @@ func _update_hud_telemetry(delta: float) -> void:
 	elif "target_locked" in hud:
 		hud.set("target_locked", is_aiming_at_drone)
 
+	if hud.has_method("set_missile_status"):
+		var cd_ratio := 1.0 - (missile_cooldown_timer / maxf(missile_cooldown, 0.01))
+		hud.set_missile_status(cd_ratio, is_aiming_at_drone, is_firing_salvo)
+
 	hud.update_telemetry(rotation.y, torso_yaw, max_torso_angle_deg, signed_speed, max_speed, aim_screen_pos, aim_dist)
+
+func _try_fire_missiles() -> void:
+	if is_firing_salvo or missile_cooldown_timer > 0.0:
+		return
+	if require_lock_to_fire and not is_instance_valid(locked_target):
+		return
+
+	_fire_missile_salvo(locked_target)
+
+func _fire_missile_salvo(target_node: Node3D) -> void:
+	is_firing_salvo = true
+	missile_cooldown_timer = missile_cooldown
+
+	for i in range(missile_salvo_count):
+		if not is_inside_tree():
+			break
+
+		var head_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
+		var forward := -head_basis.z
+		var right := head_basis.x
+
+		# Abwechselnd linker/rechter Schulter-Werfer am Oberkörper
+		var side := -1.0 if (i % 2 == 0) else 1.0
+		var spawn_pos := global_position + Vector3.UP * (head_height + 0.12) + right * (side * 0.42) + forward * 0.25
+
+		# Leichter Fächer-Winkel nach oben/außen für den typischen Salven-Look
+		var spread_yaw := side * randf_range(0.08, 0.22)
+		var spread_pitch := randf_range(0.12, 0.26)
+		var launch_dir := (forward + right * spread_yaw + Vector3.UP * spread_pitch).normalized()
+
+		var missile := HomingMissileScript.new()
+		get_parent().add_child(missile)
+		missile.global_position = spawn_pos
+		missile.look_at(spawn_pos + launch_dir, Vector3.UP)
+		missile.setup(target_node, get_rid(), missile_damage, missile_speed, missile_turn_rate, launch_dir)
+
+		if i < missile_salvo_count - 1:
+			await get_tree().create_timer(missile_salvo_interval).timeout
+
+	is_firing_salvo = false
 
 func _update_camera() -> void:
 	camera_pivot.rotation.y = torso_yaw
