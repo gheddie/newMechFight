@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://dxnl8xa7f3nyd"
-path="res://.godot/imported/battlemech_mw4_urban_v5.gltf-1a09cee80d98b7365b5ffbd39e75662b.scn"
+path="res://.godot/imported/robot.gltf-e5125aaf98dae79787d55c409a64204a.scn"
 
 [deps]
 
-source_file="res://scene/robot/battlemech_mw4_urban_v5.gltf"
-dest_files=["res://.godot/imported/battlemech_mw4_urban_v5.gltf-1a09cee80d98b7365b5ffbd39e75662b.scn"]
+source_file="res://scene/robot/robot.gltf"
+dest_files=["res://.godot/imported/robot.gltf-e5125aaf98dae79787d55c409a64204a.scn"]
 
 [params]
 
