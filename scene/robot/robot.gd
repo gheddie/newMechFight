@@ -6,10 +6,11 @@ extends CharacterBody3D
 @export var turn_speed: float = 2.2 ## Drehgeschwindigkeit der Beine (rad/s)
 
 @export_group("Gyro-Torso (Q / E / Space)")
-@export var torso_turn_speed: float = 1.8 ## Drehgeschwindigkeit des Oberkörpers (rad/s)
+@export var torso_turn_speed: float = 1.8 ## Drehgeschwindigkeit des Oberkörpers mit Q/E (rad/s)
 @export var torso_center_speed: float = 6.0 ## Schnelle Schwenkgeschwindigkeit beim Zentrieren mit Space (rad/s)
 @export_range(10.0, 170.0, 5.0) var max_torso_angle_deg: float = 95.0 ## Maximaler Drehwinkel nach links/rechts
-@export var aim_range: float = 60.0 ## Zielreichweite des Torso-Fadenkreuzes in Metern
+@export var aim_range: float = 60.0 ## Zielreichweite des Fadenkreuzes in Metern
+@export var head_height: float = 1.45 ## Höhe des Kopf-Ursprungs für den Zielstrahl (in Metern)
 
 @export_group("Animations-Kalibrierung")
 @export_range(0.2, 5.0, 0.05) var stride_length: float = 1.6
@@ -17,10 +18,7 @@ extends CharacterBody3D
 @export var blend_smoothness: float = 10.0 ## Weichheit des Übergangs zwischen Stehen, Drehen & Laufen
 
 @export_group("Kamera & Zoom")
-@export var mouse_sensitivity: float = 0.003
 @export var camera_default_pitch_deg: float = -12.0 ## Standard-Neigung der Kamera hinter dem Torso
-@export var camera_return_delay: float = 0.25 ## Wartezeit (s) nach Mausstopp, bis die Kamera zurückschwenkt
-@export var camera_return_speed: float = 5.0 ## Geschwindigkeit des Zurückschwenkens
 @export var min_zoom: float = 1.2
 @export var max_zoom: float = 8.0
 @export var zoom_step: float = 0.4
@@ -50,9 +48,9 @@ var torso_yaw: float = 0.0
 var is_centering_torso: bool = false
 var target_zoom: float = 2.5
 
-var cam_offset_yaw: float = 0.0
-var cam_offset_pitch: float = 0.0
-var time_since_mouse_move: float = 0.0
+# Aktuelles Ziel unter dem Fadenkreuz
+var locked_target: Node3D = null
+var is_aiming_at_drone: bool = false
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -166,15 +164,6 @@ func _setup_animation_tree() -> void:
 	anim_tree.active = true
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		cam_offset_yaw -= event.relative.x * mouse_sensitivity
-		cam_offset_pitch = clamp(
-			cam_offset_pitch - event.relative.y * mouse_sensitivity,
-			deg_to_rad(-45),
-			deg_to_rad(60)
-		)
-		time_since_mouse_move = 0.0
-
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			target_zoom = clamp(target_zoom - zoom_step, min_zoom, max_zoom)
@@ -232,9 +221,19 @@ func _physics_process(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
 
 	move_and_slide()
-	_update_camera(delta)
+	_update_camera()
 	_update_animation_tree(delta, turn_input)
 	_update_hud_telemetry()
+
+func _is_drone_node(obj: Object) -> bool:
+	if not obj is Node:
+		return false
+	var current: Node = obj
+	while current:
+		if current.is_in_group("target_drones") or current.get_class() == "TargetDrone" or "TargetDrone" in current.name or "Drone" in current.name:
+			return true
+		current = current.get_parent()
+	return false
 
 func _update_hud_telemetry() -> void:
 	if not hud:
@@ -243,13 +242,15 @@ func _update_hud_telemetry() -> void:
 	var signed_speed := velocity.dot(-transform.basis.z)
 	var aim_screen_pos := Vector2(-1.0, -1.0)
 	var aim_dist := -1.0
+	locked_target = null
+	is_aiming_at_drone = false
 
 	if camera:
-		# Zielstrahl direkt aus der Blickrichtung des gedrehten Torsos berechnen
-		var torso_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
-		var torso_forward := -torso_basis.z
-		var aim_origin := global_position + Vector3.UP * 1.25 + torso_forward * 0.6
-		var aim_end := aim_origin + torso_forward * aim_range
+		var head_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
+		var head_forward := -head_basis.z
+		
+		var aim_origin := global_position + Vector3.UP * head_height + head_forward * 0.35
+		var aim_end := aim_origin + head_forward * aim_range
 
 		var space_state := get_world_3d().direct_space_state
 		var query := PhysicsRayQueryParameters3D.create(aim_origin, aim_end)
@@ -260,27 +261,25 @@ func _update_hud_telemetry() -> void:
 		if hit:
 			target_world_pos = hit["position"]
 			aim_dist = aim_origin.distance_to(target_world_pos)
+			var collider: Object = hit.get("collider")
+			if _is_drone_node(collider):
+				locked_target = collider as Node3D
+				is_aiming_at_drone = true
 
 		if not camera.is_position_behind(target_world_pos):
 			aim_screen_pos = camera.unproject_position(target_world_pos)
 
+	if hud.has_method("set_target_locked"):
+		hud.set_target_locked(is_aiming_at_drone)
+	elif "target_locked" in hud:
+		hud.set("target_locked", is_aiming_at_drone)
+
 	hud.update_telemetry(rotation.y, torso_yaw, max_torso_angle_deg, signed_speed, max_speed, aim_screen_pos, aim_dist)
 
-func _update_camera(delta: float) -> void:
-	time_since_mouse_move += delta
-	
-	if time_since_mouse_move >= camera_return_delay:
-		cam_offset_yaw = lerpf(cam_offset_yaw, 0.0, camera_return_speed * delta)
-		cam_offset_pitch = lerpf(cam_offset_pitch, 0.0, camera_return_speed * delta)
-		
-		if abs(cam_offset_yaw) < 0.001:
-			cam_offset_yaw = 0.0
-		if abs(cam_offset_pitch) < 0.001:
-			cam_offset_pitch = 0.0
-	
-	camera_pivot.rotation.y = torso_yaw + cam_offset_yaw
+func _update_camera() -> void:
+	camera_pivot.rotation.y = torso_yaw
 	camera_pivot.rotation.x = clamp(
-		deg_to_rad(camera_default_pitch_deg) + cam_offset_pitch,
+		deg_to_rad(camera_default_pitch_deg),
 		deg_to_rad(-55),
 		deg_to_rad(55)
 	)

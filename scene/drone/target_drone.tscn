@@ -1,0 +1,41 @@
+[gd_scene format=3 uid="uid://dckm6whe3kjx3"]
+
+[ext_resource type="Script" uid="uid://cjmqa53j7tvtw" path="res://scene/drone/target_drone.gd" id="1_0pqaf"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_drone"]
+radius = 0.45
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
+albedo_color = Color(0.18, 0.55, 0.95, 1)
+metallic = 0.6
+roughness = 0.25
+emission_enabled = true
+emission = Color(0.05, 0.25, 0.6, 1)
+emission_energy_multiplier = 1.4
+
+[sub_resource type="SphereMesh" id="SphereMesh_body"]
+material = SubResource("StandardMaterial3D_body")
+radius = 0.35
+height = 0.7
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ring"]
+albedo_color = Color(0.12, 0.14, 0.18, 1)
+metallic = 0.85
+roughness = 0.2
+
+[sub_resource type="TorusMesh" id="TorusMesh_ring"]
+material = SubResource("StandardMaterial3D_ring")
+inner_radius = 0.36
+outer_radius = 0.46
+
+[node name="TargetDrone" type="CharacterBody3D" unique_id=1160869241]
+script = ExtResource("1_0pqaf")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=861521669]
+shape = SubResource("SphereShape3D_drone")
+
+[node name="BodyMesh" type="MeshInstance3D" parent="." unique_id=1982817795]
+mesh = SubResource("SphereMesh_body")
+
+[node name="RotorRing" type="MeshInstance3D" parent="." unique_id=588964875]
+mesh = SubResource("TorusMesh_ring")
