@@ -4,7 +4,8 @@ extends CanvasLayer
 @export var primary_color: Color = Color(0.15, 0.88, 1.0, 0.85)
 @export var secondary_color: Color = Color(0.95, 0.55, 0.12, 0.9)
 @export var crosshair_color: Color = Color(0.25, 1.0, 0.45, 0.95) ## Kontrastreiches Taktik-Grün
-@export var crosshair_locked_color: Color = Color(1.0, 0.18, 0.18, 0.98) ## Alarm-Rot bei Zielerfassung
+@export var crosshair_locking_color: Color = Color(1.0, 0.72, 0.12, 0.95) ## Gelb-Orange während Zielerfassung läuft
+@export var crosshair_locked_color: Color = Color(1.0, 0.18, 0.18, 0.98) ## Alarm-Rot bei abgeschlossenem Lock-On
 @export var bg_tint: Color = Color(0.05, 0.12, 0.16, 0.45)
 
 @export_group("Kompass & Torso-Anzeige")
@@ -22,6 +23,8 @@ var is_reversing: bool = false
 var crosshair_screen_pos: Vector2 = Vector2(-1.0, -1.0)
 var target_distance: float = -1.0
 var target_locked: bool = false
+var lock_progress: float = 0.0
+var locked_target_screen_pos: Vector2 = Vector2(-1.0, -1.0)
 
 func _ready() -> void:
 	draw_control = Control.new()
@@ -35,6 +38,12 @@ func set_target_locked(locked: bool) -> void:
 		target_locked = locked
 		if draw_control:
 			draw_control.queue_redraw()
+
+func set_lock_progress(progress: float) -> void:
+	lock_progress = clampf(progress, 0.0, 1.0)
+
+func set_locked_target_screen_pos(pos: Vector2) -> void:
+	locked_target_screen_pos = pos
 
 func set_aim_cone_points(_points: PackedVector2Array) -> void:
 	pass
@@ -56,12 +65,33 @@ func _on_draw_hud() -> void:
 	var center := vp_size * 0.5
 	var font := ThemeDB.fallback_font
 
+	# Rotes Ziel-Dreieck um die gelockte Drohne zeichnen
+	if target_locked and locked_target_screen_pos.x >= 0.0:
+		_draw_locked_target_triangle(locked_target_screen_pos)
+
 	# Fadenkreuz auf die projizierte Zielposition vor dem Mech setzen (Fallback: leicht über Mitte)
 	var aim_pos := crosshair_screen_pos if crosshair_screen_pos.x >= 0.0 else (center + Vector2(0.0, -65.0))
 	_draw_crosshair(aim_pos, font)
 	_draw_top_compass(Vector2(center.x, 26.0), font)
 	_draw_bottom_radar_arc(Vector2(center.x, vp_size.y - 42.0), font)
 	_draw_speed_bar(Vector2(center.x - compass_width * 0.5 - 45.0, center.y), font)
+
+func _draw_locked_target_triangle(target_pos: Vector2) -> void:
+	var radius := 30.0
+	var p_top := target_pos + Vector2(0.0, -radius)
+	var p_bl := target_pos + Vector2(-radius * 0.866, radius * 0.5)
+	var p_br := target_pos + Vector2(radius * 0.866, radius * 0.5)
+
+	# Dezente halbtransparente Füllung
+	draw_control.draw_colored_polygon(
+		PackedVector2Array([p_top, p_br, p_bl]),
+		Color(crosshair_locked_color.r, crosshair_locked_color.g, crosshair_locked_color.b, 0.14)
+	)
+
+	# Kontrastreicher roter Dreiecks-Rahmen
+	_draw_outlined_line(p_top, p_br, crosshair_locked_color, 2.2)
+	_draw_outlined_line(p_br, p_bl, crosshair_locked_color, 2.2)
+	_draw_outlined_line(p_bl, p_top, crosshair_locked_color, 2.2)
 
 func _draw_outlined_line(p1: Vector2, p2: Vector2, col: Color, width: float) -> void:
 	draw_control.draw_line(p1, p2, Color(0.02, 0.05, 0.07, 0.85), width + 2.0)
@@ -73,7 +103,14 @@ func _draw_crosshair(aim_pos: Vector2, font: Font) -> void:
 	var bracket_w := 34.0
 	var bracket_h := 24.0
 	var tick := 8.0
-	var active_col := crosshair_locked_color if target_locked else crosshair_color
+
+	var is_locking := (lock_progress > 0.01 and not target_locked)
+	var active_col := crosshair_locked_color if target_locked else (crosshair_locking_color if is_locking else crosshair_color)
+
+	# Während des Lock-On-Vorgangs ziehen sich die äußeren Klammern zusammen
+	var squeeze := lerpf(1.25, 1.0, lock_progress) if (is_locking or target_locked) else 1.0
+	var cur_bw := bracket_w * squeeze
+	var cur_bh := bracket_h * squeeze
 
 	# Inneres Fadenkreuz mit dunkler Kontur
 	_draw_outlined_line(aim_pos + Vector2(-gap - line_len, 0), aim_pos + Vector2(-gap, 0), active_col, 1.8)
@@ -81,13 +118,13 @@ func _draw_crosshair(aim_pos: Vector2, font: Font) -> void:
 	_draw_outlined_line(aim_pos + Vector2(0, -gap - line_len * 0.7), aim_pos + Vector2(0, -gap), active_col, 1.8)
 	_draw_outlined_line(aim_pos + Vector2(0, gap), aim_pos + Vector2(0, gap + line_len * 0.7), active_col, 1.8)
 	draw_control.draw_circle(aim_pos, 3.2, Color(0.02, 0.05, 0.07, 0.9))
-	draw_control.draw_circle(aim_pos, 2.0, active_col if target_locked else secondary_color)
+	draw_control.draw_circle(aim_pos, 2.0, active_col if (target_locked or is_locking) else secondary_color)
 
 	# Äußere Ziel-Klammern (Brackets)
-	var tl := aim_pos + Vector2(-bracket_w, -bracket_h)
-	var tr := aim_pos + Vector2(bracket_w, -bracket_h)
-	var bl := aim_pos + Vector2(-bracket_w, bracket_h)
-	var br := aim_pos + Vector2(bracket_w, bracket_h)
+	var tl := aim_pos + Vector2(-cur_bw, -cur_bh)
+	var tr := aim_pos + Vector2(cur_bw, -cur_bh)
+	var bl := aim_pos + Vector2(-cur_bw, cur_bh)
+	var br := aim_pos + Vector2(cur_bw, cur_bh)
 
 	_draw_outlined_line(tl, tl + Vector2(tick, 0), active_col, 2.0)
 	_draw_outlined_line(tl, tl + Vector2(0, tick), active_col, 2.0)
@@ -101,11 +138,21 @@ func _draw_crosshair(aim_pos: Vector2, font: Font) -> void:
 	_draw_outlined_line(br, br + Vector2(-tick, 0), active_col, 2.0)
 	_draw_outlined_line(br, br + Vector2(0, -tick), active_col, 2.0)
 
+	# Kleiner Fortschrittsbalken unter dem Fadenkreuz während der Zielerfassung
+	if is_locking:
+		var bar_w := 44.0
+		var bar_h := 4.0
+		var bar_pos := aim_pos + Vector2(-bar_w * 0.5, cur_bh + 8.0)
+		draw_control.draw_rect(Rect2(bar_pos - Vector2(1, 1), Vector2(bar_w + 2.0, bar_h + 2.0)), Color(0.02, 0.05, 0.07, 0.85), true)
+		draw_control.draw_rect(Rect2(bar_pos, Vector2(bar_w * lock_progress, bar_h)), crosshair_locking_color, true)
+
 	# Entfernungsanzeige & Lock-Status rechts neben dem Fadenkreuz
 	var dist_text := "%dm" % int(round(target_distance)) if target_distance > 0.0 else "---m"
 	if target_locked:
 		dist_text += " [LOCK]"
-	draw_control.draw_string(font, aim_pos + Vector2(bracket_w + 8.0, 4.0), dist_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, active_col)
+	elif is_locking:
+		dist_text += " [%d%%]" % int(round(lock_progress * 100.0))
+	draw_control.draw_string(font, aim_pos + Vector2(cur_bw + 8.0, 4.0), dist_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, active_col)
 
 func _draw_top_compass(top_pos: Vector2, font: Font) -> void:
 	var half_w := compass_width * 0.5

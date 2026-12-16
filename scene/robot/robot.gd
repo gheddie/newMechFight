@@ -15,6 +15,9 @@ extends CharacterBody3D
 @export var mouse_aim_sensitivity: float = 0.0025 ## Maus-Empfindlichkeit auf der Kreisscheibe
 @export var aim_return_delay: float = 0.35 ## Wartezeit (s) nach Mausstopp bis zur Rückkehr (0 = deaktiviert / bleibt stehen)
 @export var aim_return_speed: float = 4.0 ## Rückkehr-Geschwindigkeit zur Kreismitte (0 = bleibt an Position)
+@export var lock_on_time: float = 0.85 ## Dauer (in Sekunden), die das Fadenkreuz auf der Drohne bleiben muss, bis Lock-On (Rot) aktiv wird
+@export var lock_decay_rate: float = 1.5 ## Wie schnell ein unvollständiger Lock-Fortschritt beim Verlassen wieder abfällt
+@export var keep_lock_in_cone: bool = true ## Behält den aktiven Lock (rotes Dreieck) bei, solange die Drohne im 30°-Kegel und in Reichweite bleibt
 @export var show_aim_cone: bool = false ## Zeigt den 30°-Kegel halbtransparent in der 3D-Welt an
 
 @export_group("Animations-Kalibrierung")
@@ -57,8 +60,10 @@ var target_zoom: float = 2.5
 var aim_disc_pos: Vector2 = Vector2.ZERO
 var time_since_mouse_move: float = 0.0
 
-# Aktuelles Ziel unter dem Fadenkreuz
+# Zielerfassung & Lock-On-Fortschritt (0.0 bis 1.0)
+var hovered_drone: Node3D = null
 var locked_target: Node3D = null
+var lock_progress: float = 0.0
 var is_aiming_at_drone: bool = false
 
 # Optionale 3D-Visualisierung für den 30°-Kegel vom Kopf
@@ -294,27 +299,38 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_update_camera()
 	_update_animation_tree(delta, turn_input)
-	_update_hud_telemetry()
+	_update_hud_telemetry(delta)
 
-func _is_drone_node(obj: Object) -> bool:
+func _get_drone_root(obj: Object) -> Node3D:
 	if not obj is Node:
-		return false
+		return null
 	var current: Node = obj
 	while current:
 		if current.is_in_group("target_drones") or current.get_class() == "TargetDrone" or "TargetDrone" in current.name or "Drone" in current.name:
-			return true
+			return current as Node3D
 		current = current.get_parent()
-	return false
+	return null
 
-func _update_hud_telemetry() -> void:
+func _is_target_still_valid_in_cone(target: Node3D, aim_origin: Vector3, cone_forward: Vector3) -> bool:
+	if not is_instance_valid(target) or not target.is_inside_tree() or not target.visible:
+		return false
+	var to_target := target.global_position - aim_origin
+	var dist := to_target.length()
+	if dist < 0.05 or dist > aim_range:
+		return false
+	if not keep_lock_in_cone:
+		return true
+	var cos_limit := cos(deg_to_rad(cone_half_angle_deg))
+	return cone_forward.dot(to_target / dist) >= cos_limit
+
+func _update_hud_telemetry(delta: float) -> void:
 	if not hud:
 		return
 
 	var signed_speed := velocity.dot(-transform.basis.z)
 	var aim_screen_pos := Vector2(-1.0, -1.0)
 	var aim_dist := -1.0
-	locked_target = null
-	is_aiming_at_drone = false
+	var detected_drone: Node3D = null
 
 	var head_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
 	var plane_normal_forward := -head_basis.z
@@ -357,18 +373,53 @@ func _update_hud_telemetry() -> void:
 			target_world_pos = hit["position"]
 			aim_dist = aim_origin.distance_to(target_world_pos)
 			var collider: Object = hit.get("collider")
-			if _is_drone_node(collider):
-				locked_target = collider as Node3D
-				is_aiming_at_drone = true
+			detected_drone = _get_drone_root(collider)
 		else:
 			aim_dist = plane_dist
 
 		if not camera.is_position_behind(target_world_pos):
 			aim_screen_pos = camera.unproject_position(target_world_pos)
 
+	# 5. Bestehenden Lock prüfen: bleibt erhalten, solange die Drohne gültig und im 30°-Bereich ist
+	if is_instance_valid(locked_target):
+		if not _is_target_still_valid_in_cone(locked_target, aim_origin, plane_normal_forward):
+			locked_target = null
+			lock_progress = 0.0
+
+	# 6. Neuen Lock aufbauen (falls noch keine Drohne gelockt ist oder eine andere anvisiert wird)
+	if detected_drone != null:
+		if detected_drone != locked_target:
+			if detected_drone != hovered_drone:
+				hovered_drone = detected_drone
+				lock_progress = 0.0
+			var step := delta / maxf(lock_on_time, 0.01)
+			lock_progress = minf(lock_progress + step, 1.0)
+			if lock_progress >= 1.0:
+				locked_target = hovered_drone
+				hovered_drone = null
+	else:
+		hovered_drone = null
+		# Nur unvollständigen Fortschritt abbauen; ein bereits abgeschlossener Lock (locked_target) bleibt bestehen!
+		if not is_instance_valid(locked_target):
+			lock_progress = maxf(lock_progress - lock_decay_rate * delta, 0.0)
+
+	is_aiming_at_drone = is_instance_valid(locked_target)
+	if is_aiming_at_drone:
+		lock_progress = 1.0
+
+	# Bildschirmposition der gelockten Drohne für das rote Ziel-Dreieck berechnen
+	var locked_screen_pos := Vector2(-1.0, -1.0)
+	if camera and is_aiming_at_drone:
+		if not camera.is_position_behind(locked_target.global_position):
+			locked_screen_pos = camera.unproject_position(locked_target.global_position)
+
 	if cone_material:
 		cone_material.albedo_color = Color(1.0, 0.2, 0.2, 0.22) if is_aiming_at_drone else Color(0.15, 0.95, 0.55, 0.14)
 
+	if hud.has_method("set_lock_progress"):
+		hud.set_lock_progress(lock_progress)
+	if hud.has_method("set_locked_target_screen_pos"):
+		hud.set_locked_target_screen_pos(locked_screen_pos)
 	if hud.has_method("set_target_locked"):
 		hud.set_target_locked(is_aiming_at_drone)
 	elif "target_locked" in hud:
