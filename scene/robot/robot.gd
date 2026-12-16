@@ -10,8 +10,12 @@ extends CharacterBody3D
 ## Passe diesen Wert im Playground an, bis die Füße nicht mehr rutschen!
 @export_range(0.2, 5.0, 0.05) var stride_length: float = 1.6
 
-@export_group("Kamera")
+@export_group("Kamera & Zoom")
 @export var mouse_sensitivity: float = 0.003
+@export var min_zoom: float = 1.2 ## Minimaler Kamera-Abstand (m)
+@export var max_zoom: float = 8.0 ## Maximaler Kamera-Abstand (m)
+@export var zoom_step: float = 0.4 ## Zoom-Schrittweite pro Mausrad-Raste
+@export var zoom_smoothness: float = 12.0 ## Weichheit der Zoom-Interpolation
 
 # Konstante Dauer deines Run-loops aus der glTF-Datei (1,6 Sekunden)
 const RUN_LOOP_DURATION: float = 1.6
@@ -23,10 +27,12 @@ const RUN_LOOP_DURATION: float = 1.6
 var anim_player: AnimationPlayer
 var idle_anim_name: String = ""
 var run_anim_name: String = ""
+var target_zoom: float = 2.5
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	spring_arm.add_excluded_object(get_rid())
+	target_zoom = clamp(spring_arm.spring_length, min_zoom, max_zoom)
 	
 	# Sucht nach jedem Node der Klasse AnimationPlayer (unabhängig vom Node-Namen)
 	var players := mech_model.find_children("*", "AnimationPlayer", true, false)
@@ -40,8 +46,6 @@ func _detect_animations() -> void:
 	var anims := anim_player.get_animation_list()
 	print("Verfügbare Animationen im Mech: ", anims)
 	
-	# Godot 4 entfernt beim Import oft das '-loop' aus dem Namen und setzt den Loop-Modus intern.
-	# Diese Schleife findet sowohl "Idle" als auch "Idle-loop" (und "Run" / "Run-loop").
 	for anim_name in anims:
 		var lower := anim_name.to_lower()
 		if "idle" in lower:
@@ -49,7 +53,6 @@ func _detect_animations() -> void:
 		elif "run" in lower or "walk" in lower:
 			run_anim_name = anim_name
 	
-	# Fallback, falls die Namen ganz anders lauten
 	if idle_anim_name == "" and anims.size() > 0:
 		idle_anim_name = anims[0]
 	if run_anim_name == "" and anims.size() > 1:
@@ -76,20 +79,39 @@ func _unhandled_input(event: InputEvent) -> void:
 			deg_to_rad(60)
 		)
 
-	# Mauszeiger mit ESC freigeben / per Klick wieder fangen
+	# Stufenloser Mausrad-Zoom (Mausrad hoch = näher heran, Mausrad runter = weiter weg)
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			target_zoom = clamp(target_zoom - zoom_step, min_zoom, max_zoom)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			target_zoom = clamp(target_zoom + zoom_step, min_zoom, max_zoom)
+		elif Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+	# Mauszeiger mit ESC freigeben
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _physics_process(delta: float) -> void:
+	# 0. Kamera-Zoom weich interpolieren
+	spring_arm.spring_length = lerpf(spring_arm.spring_length, target_zoom, zoom_smoothness * delta)
+
 	# 1. Schwerkraft
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 
-	# 2. Eingaben (Pfeiltasten / Standard-Actions ui_up, ui_down, ui_left, ui_right)
-	var forward_input := Input.get_axis("ui_down", "ui_up")
-	var turn_input := Input.get_axis("ui_right", "ui_left")
+	# 2. Direkte WASD-Steuerung (plus Pfeiltasten als Unterstützung)
+	var forward_input := 0.0
+	if Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"):
+		forward_input += 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down"):
+		forward_input -= 1.0
+
+	var turn_input := 0.0
+	if Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left"):
+		turn_input += 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right"):
+		turn_input -= 1.0
 
 	# 3. Beine / Chassis drehen (Panzer-Steuerung)
 	if abs(turn_input) > 0.01:
@@ -115,12 +137,9 @@ func _update_animation(forward_input: float) -> void:
 		if anim_player.current_animation != run_anim_name:
 			anim_player.play(run_anim_name, 0.2)
 
-		# Berechnet die exakte Abspielgeschwindigkeit, damit die Füße am Boden haften:
-		# Normale Geschwindigkeit der Animation = stride_length / 1.6s
 		var base_anim_speed := stride_length / RUN_LOOP_DURATION
 		var speed_ratio := horizontal_speed / base_anim_speed
 
-		# Rückwärtslaufen spielt die Animation rückwärts ab
 		var direction_sign := -1.0 if forward_input < 0.0 else 1.0
 		anim_player.speed_scale = speed_ratio * direction_sign
 	else:
