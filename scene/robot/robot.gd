@@ -12,7 +12,8 @@ extends CharacterBody3D
 
 @export_group("Animations-Kalibrierung")
 @export_range(0.2, 5.0, 0.05) var stride_length: float = 1.6
-@export var blend_smoothness: float = 10.0 ## Weichheit des Übergangs zwischen Stehen & Laufen
+@export var turn_anim_speed: float = 1.2 ## Basis-Geschwindigkeit der Turn-Animation beim Drehen auf der Stelle
+@export var blend_smoothness: float = 10.0 ## Weichheit des Übergangs zwischen Stehen, Drehen & Laufen
 
 @export_group("Kamera & Zoom")
 @export var mouse_sensitivity: float = 0.003
@@ -37,12 +38,14 @@ var spine_bone_idx: int = -1
 
 var idle_anim_name: String = ""
 var run_anim_name: String = ""
-var current_blend: float = 0.0
+var turn_anim_name: String = ""
+
+var current_move_blend: float = 0.0
+var current_turn_blend: float = 0.0
 var torso_yaw: float = 0.0
 var is_centering_torso: bool = false
 var target_zoom: float = 2.5
 
-# Kamera-Offsets relativ zur Torso-Blickrichtung
 var cam_offset_yaw: float = 0.0
 var cam_offset_pitch: float = 0.0
 var time_since_mouse_move: float = 0.0
@@ -77,13 +80,15 @@ func _detect_animations() -> void:
 			idle_anim_name = anim_name
 		elif "run" in lower or "walk" in lower:
 			run_anim_name = anim_name
+		elif "turn" in lower:
+			turn_anim_name = anim_name
 			
 	if idle_anim_name == "" and anims.size() > 0:
 		idle_anim_name = anims[0]
 	if run_anim_name == "" and anims.size() > 1:
 		run_anim_name = anims[1]
 		
-	for anim_name in [idle_anim_name, run_anim_name]:
+	for anim_name in [idle_anim_name, run_anim_name, turn_anim_name]:
 		if anim_name != "":
 			var anim_res := anim_player.get_animation(anim_name)
 			if anim_res:
@@ -98,6 +103,8 @@ func _setup_animation_tree() -> void:
 	anim_tree.anim_player = anim_tree.get_path_to(anim_player)
 	
 	var blend_tree := AnimationNodeBlendTree.new()
+	
+	# 1. BlendSpace1D für Vorwärts / Idle / Rückwärts
 	var move_space := AnimationNodeBlendSpace1D.new()
 	move_space.min_space = -1.0
 	move_space.max_space = 1.0
@@ -121,16 +128,32 @@ func _setup_animation_tree() -> void:
 	run_back_tree.connect_node("output", 0, "ReverseScale")
 	move_space.add_blend_point(run_back_tree, -1.0)
 	
-	var global_timescale := AnimationNodeTimeScale.new()
+	blend_tree.add_node("Locomotion", move_space, Vector2(-450, -80))
 	
-	blend_tree.add_node("Locomotion", move_space, Vector2(-250, 0))
-	blend_tree.add_node("SpeedScale", global_timescale, Vector2(0, 0))
-	blend_tree.connect_node("SpeedScale", 0, "Locomotion")
+	# 2. Turn-In-Place Animation (falls vorhanden) über Blend2 einmischen
+	var has_turn := turn_anim_name != ""
+	if has_turn:
+		var turn_node := AnimationNodeAnimation.new()
+		turn_node.animation = turn_anim_name
+		var turn_blend := AnimationNodeBlend2.new()
+		
+		blend_tree.add_node("TurnAnim", turn_node, Vector2(-450, 120))
+		blend_tree.add_node("TurnBlend", turn_blend, Vector2(-200, 0))
+		
+		blend_tree.connect_node("TurnBlend", 0, "Locomotion")
+		blend_tree.connect_node("TurnBlend", 1, "TurnAnim")
+	
+	# 3. Globaler TimeScale-Node für Geschwindigkeit
+	var global_timescale := AnimationNodeTimeScale.new()
+	blend_tree.add_node("SpeedScale", global_timescale, Vector2(50, 0))
+	blend_tree.connect_node("SpeedScale", 0, "TurnBlend" if has_turn else "Locomotion")
 	blend_tree.connect_node("output", 0, "SpeedScale")
 	
 	anim_tree.tree_root = blend_tree
 	anim_tree.set("parameters/Locomotion/blend_position", 0.0)
 	anim_tree.set("parameters/Locomotion/2/ReverseScale/scale", -1.0)
+	if has_turn:
+		anim_tree.set("parameters/TurnBlend/blend_amount", 0.0)
 	anim_tree.set("parameters/SpeedScale/scale", 1.0)
 	
 	anim_tree.mixer_applied.connect(_apply_torso_rotation)
@@ -154,7 +177,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-	# Space-Taste startet die schnelle Torso-Zentrierung
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
 		if abs(torso_yaw) > 0.001:
 			is_centering_torso = true
@@ -184,17 +206,15 @@ func _physics_process(delta: float) -> void:
 	# Q / E für Oberkörper (Gyro Torso)
 	var torso_input := 0.0
 	if Input.is_key_pressed(KEY_Q):
-		torso_input += 1.0 # Links drehen
+		torso_input += 1.0
 	if Input.is_key_pressed(KEY_E):
-		torso_input -= 1.0 # Rechts drehen
+		torso_input -= 1.0
 
 	if abs(torso_input) > 0.01:
-		# Manuelles Drehen bricht die automatische Zentrierung ab
 		is_centering_torso = false
 		var max_rad := deg_to_rad(max_torso_angle_deg)
 		torso_yaw = clamp(torso_yaw + torso_input * torso_turn_speed * delta, -max_rad, max_rad)
 	elif is_centering_torso:
-		# Schnelles, gleichmäßiges Zurückschwenken auf 0.0 (Beinrichtung)
 		torso_yaw = move_toward(torso_yaw, 0.0, torso_center_speed * delta)
 		if is_zero_approx(torso_yaw):
 			torso_yaw = 0.0
@@ -210,7 +230,7 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_update_camera(delta)
-	_update_animation_tree(delta)
+	_update_animation_tree(delta, turn_input)
 
 func _update_camera(delta: float) -> void:
 	time_since_mouse_move += delta
@@ -231,25 +251,38 @@ func _update_camera(delta: float) -> void:
 		deg_to_rad(55)
 	)
 
-func _update_animation_tree(delta: float) -> void:
+func _update_animation_tree(delta: float, turn_input: float) -> void:
 	if not anim_tree:
 		return
 
 	var forward_dir := -transform.basis.z
 	var signed_speed := velocity.dot(forward_dir)
-	var target_blend := clampf(signed_speed / max_speed, -1.0, 1.0)
-
-	current_blend = lerpf(current_blend, target_blend, blend_smoothness * delta)
-	if abs(current_blend) < 0.005 and abs(target_blend) == 0.0:
-		current_blend = 0.0
-
-	anim_tree.set("parameters/Locomotion/blend_position", current_blend)
-
 	var horizontal_speed := absf(signed_speed)
+	
+	var target_move_blend := clampf(signed_speed / max_speed, -1.0, 1.0)
+	current_move_blend = lerpf(current_move_blend, target_move_blend, blend_smoothness * delta)
+	if abs(current_move_blend) < 0.005 and abs(target_move_blend) == 0.0:
+		current_move_blend = 0.0
+
+	anim_tree.set("parameters/Locomotion/blend_position", current_move_blend)
+
+	# Turn-Blend nur aktivieren, wenn A/D gedrückt wird und der Mech nicht gerade schnell läuft
+	var is_turning_in_place := absf(turn_input) > 0.01 and horizontal_speed < 0.25
+	var target_turn_blend := 1.0 if is_turning_in_place else 0.0
+	current_turn_blend = lerpf(current_turn_blend, target_turn_blend, blend_smoothness * delta)
+	if abs(current_turn_blend) < 0.005 and target_turn_blend == 0.0:
+		current_turn_blend = 0.0
+
+	if turn_anim_name != "":
+		anim_tree.set("parameters/TurnBlend/blend_amount", current_turn_blend)
+
+	# Zeit-Skalierung je nach Bewegung (Laufen vs. Drehen auf der Stelle)
 	if horizontal_speed > 0.05:
 		var base_anim_speed := stride_length / RUN_LOOP_DURATION
 		var speed_ratio := horizontal_speed / base_anim_speed
 		anim_tree.set("parameters/SpeedScale/scale", maxf(speed_ratio, 0.35))
+	elif current_turn_blend > 0.1:
+		anim_tree.set("parameters/SpeedScale/scale", turn_anim_speed)
 	else:
 		anim_tree.set("parameters/SpeedScale/scale", 1.0)
 
