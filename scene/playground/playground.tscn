@@ -1,0 +1,46 @@
+[gd_scene format=3 uid="uid://bub6bc8jrlmw0"]
+
+[ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/robot/robot.tscn" id="1_dfrtr"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
+ground_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
+
+[sub_resource type="Sky" id="Sky_world"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_world"]
+background_mode = 2
+sky = SubResource("Sky_world")
+tonemap_mode = 2
+glow_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
+albedo_color = Color(0.28, 0.42, 0.26, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+material = SubResource("StandardMaterial3D_ground")
+size = Vector2(500, 500)
+
+[sub_resource type="WorldBoundaryShape3D" id="WorldBoundaryShape3D_ground"]
+
+[node name="World" type="Node3D" unique_id=210496560]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1986706727]
+environment = SubResource("Environment_world")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1870286386]
+transform = Transform3D(-0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, 0.75, -0.433013, 0, 10, 0)
+shadow_enabled = true
+
+[node name="Ground" type="MeshInstance3D" parent="." unique_id=1244494687]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="StaticBody3D" type="StaticBody3D" parent="Ground" unique_id=591311833]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground/StaticBody3D" unique_id=778620583]
+shape = SubResource("WorldBoundaryShape3D_ground")
+
+[node name="Robot" parent="." unique_id=974499659 instance=ExtResource("1_dfrtr")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -102.74849, 0.010000229, -98.46312)
