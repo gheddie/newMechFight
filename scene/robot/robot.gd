@@ -5,12 +5,17 @@ extends CharacterBody3D
 @export var acceleration: float = 8.0 ## Beschleunigung beim Anlaufen
 @export var turn_speed: float = 2.2 ## Drehgeschwindigkeit der Beine (rad/s)
 
-@export_group("Gyro-Torso (Q / E / Space)")
+@export_group("Gyro-Torso & Ziel-Kreisscheibe")
 @export var torso_turn_speed: float = 1.8 ## Drehgeschwindigkeit des Oberkörpers mit Q/E (rad/s)
 @export var torso_center_speed: float = 6.0 ## Schnelle Schwenkgeschwindigkeit beim Zentrieren mit Space (rad/s)
 @export_range(10.0, 170.0, 5.0) var max_torso_angle_deg: float = 95.0 ## Maximaler Drehwinkel nach links/rechts
-@export var aim_range: float = 60.0 ## Zielreichweite des Fadenkreuzes in Metern
-@export var head_height: float = 1.45 ## Höhe des Kopf-Ursprungs für den Zielstrahl (in Metern)
+@export var aim_range: float = 60.0 ## Zielreichweite / Standard-Abstand der vertikalen Ebene in Metern
+@export var head_height: float = 1.45 ## Höhe des Kopf-Ursprungs (in Metern)
+@export_range(1.0, 85.0, 1.0) var cone_half_angle_deg: float = 30.0 ## Öffnungswinkel des Kegels um die Mittellinie (in Grad)
+@export var mouse_aim_sensitivity: float = 0.0025 ## Maus-Empfindlichkeit auf der Kreisscheibe
+@export var aim_return_delay: float = 0.35 ## Wartezeit (s) nach Mausstopp bis zur Rückkehr (0 = deaktiviert / bleibt stehen)
+@export var aim_return_speed: float = 4.0 ## Rückkehr-Geschwindigkeit zur Kreismitte (0 = bleibt an Position)
+@export var show_aim_cone: bool = false ## Zeigt den 30°-Kegel halbtransparent in der 3D-Welt an
 
 @export_group("Animations-Kalibrierung")
 @export_range(0.2, 5.0, 0.05) var stride_length: float = 1.6
@@ -48,9 +53,17 @@ var torso_yaw: float = 0.0
 var is_centering_torso: bool = false
 var target_zoom: float = 2.5
 
+# Normierte 2D-Koordinate innerhalb der Einheits-Kreisscheibe (Länge <= 1.0):
+var aim_disc_pos: Vector2 = Vector2.ZERO
+var time_since_mouse_move: float = 0.0
+
 # Aktuelles Ziel unter dem Fadenkreuz
 var locked_target: Node3D = null
 var is_aiming_at_drone: bool = false
+
+# Optionale 3D-Visualisierung für den 30°-Kegel vom Kopf
+var cone_mesh_instance: MeshInstance3D
+var cone_material: StandardMaterial3D
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -78,6 +91,49 @@ func _ready() -> void:
 		_setup_animation_tree()
 	else:
 		push_error("Kein AnimationPlayer in Mech_v5 gefunden!")
+
+	# 3. Optionalen 3D-Kegel aufbauen
+	_setup_aim_cone_visual()
+
+func _setup_aim_cone_visual() -> void:
+	cone_mesh_instance = MeshInstance3D.new()
+	cone_mesh_instance.name = "HeadAimCone"
+	cone_mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	cone_material = StandardMaterial3D.new()
+	cone_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cone_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cone_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cone_material.no_depth_test = false
+	cone_material.albedo_color = Color(0.15, 0.95, 0.55, 0.14)
+
+	cone_mesh_instance.material_override = cone_material
+	add_child(cone_mesh_instance)
+	_rebuild_cone_mesh()
+
+func _rebuild_cone_mesh() -> void:
+	if not cone_mesh_instance:
+		return
+
+	var height := aim_range
+	var radius := tan(deg_to_rad(cone_half_angle_deg)) * height
+	var segments := 48
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var tip := Vector3.ZERO
+	for i in range(segments):
+		var a0 := (float(i) / segments) * TAU
+		var a1 := (float(i + 1) / segments) * TAU
+		var p0 := Vector3(cos(a0) * radius, sin(a0) * radius, -height)
+		var p1 := Vector3(cos(a1) * radius, sin(a1) * radius, -height)
+
+		st.add_vertex(tip)
+		st.add_vertex(p0)
+		st.add_vertex(p1)
+
+	cone_mesh_instance.mesh = st.commit()
 
 func _detect_animations() -> void:
 	var anims := anim_player.get_animation_list()
@@ -164,6 +220,13 @@ func _setup_animation_tree() -> void:
 	anim_tree.active = true
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		aim_disc_pos.x += event.relative.x * mouse_aim_sensitivity
+		aim_disc_pos.y -= event.relative.y * mouse_aim_sensitivity
+		if aim_disc_pos.length() > 1.0:
+			aim_disc_pos = aim_disc_pos.normalized()
+		time_since_mouse_move = 0.0
+
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			target_zoom = clamp(target_zoom - zoom_step, min_zoom, max_zoom)
@@ -173,7 +236,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
-		if abs(torso_yaw) > 0.001:
+		if abs(torso_yaw) > 0.001 or aim_disc_pos.length_squared() > 0.0001:
 			is_centering_torso = true
 
 	if event.is_action_pressed("ui_cancel"):
@@ -209,9 +272,17 @@ func _physics_process(delta: float) -> void:
 		torso_yaw = clamp(torso_yaw + torso_input * torso_turn_speed * delta, -max_rad, max_rad)
 	elif is_centering_torso:
 		torso_yaw = move_toward(torso_yaw, 0.0, torso_center_speed * delta)
-		if is_zero_approx(torso_yaw):
+		aim_disc_pos = aim_disc_pos.move_toward(Vector2.ZERO, torso_center_speed * delta)
+		if is_zero_approx(torso_yaw) and aim_disc_pos.is_zero_approx():
 			torso_yaw = 0.0
+			aim_disc_pos = Vector2.ZERO
 			is_centering_torso = false
+
+	time_since_mouse_move += delta
+	if aim_return_speed > 0.0 and time_since_mouse_move >= aim_return_delay and aim_disc_pos.length_squared() > 0.0:
+		aim_disc_pos = aim_disc_pos.lerp(Vector2.ZERO, aim_return_speed * delta)
+		if aim_disc_pos.length() < 0.002:
+			aim_disc_pos = Vector2.ZERO
 
 	if abs(turn_input) > 0.01:
 		rotate_y(turn_input * turn_speed * delta)
@@ -245,19 +316,43 @@ func _update_hud_telemetry() -> void:
 	locked_target = null
 	is_aiming_at_drone = false
 
+	var head_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
+	var plane_normal_forward := -head_basis.z
+	var plane_right := head_basis.x
+	var plane_up := Vector3.UP
+
+	var aim_origin := global_position + Vector3.UP * head_height + plane_normal_forward * 0.35
+
+	if cone_mesh_instance:
+		cone_mesh_instance.visible = show_aim_cone
+		cone_mesh_instance.global_position = aim_origin
+		cone_mesh_instance.global_transform.basis = head_basis
+
 	if camera:
-		var head_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
-		var head_forward := -head_basis.z
-		
-		var aim_origin := global_position + Vector3.UP * head_height + head_forward * 0.35
-		var aim_end := aim_origin + head_forward * aim_range
-
 		var space_state := get_world_3d().direct_space_state
-		var query := PhysicsRayQueryParameters3D.create(aim_origin, aim_end)
-		query.exclude = [get_rid()]
-		var hit := space_state.intersect_ray(query)
 
-		var target_world_pos := aim_end
+		# 1. Entfernung der vertikalen Ebene über den Mittelstrahl bestimmen
+		var center_end := aim_origin + plane_normal_forward * aim_range
+		var center_query := PhysicsRayQueryParameters3D.create(aim_origin, center_end)
+		center_query.exclude = [get_rid()]
+		var center_hit := space_state.intersect_ray(center_query)
+		var plane_dist := aim_origin.distance_to(center_hit["position"]) if center_hit else aim_range
+
+		# 2. Schnittkreis-Radius r = d * tan(30°) auf dieser vertikalen Ebene berechnen
+		var disc_radius := plane_dist * tan(deg_to_rad(cone_half_angle_deg))
+		var plane_center := aim_origin + plane_normal_forward * plane_dist
+
+		# 3. Gewünschter Punkt auf der vertikalen Kreisscheibe (innerhalb r)
+		var disc_point := plane_center + (plane_right * aim_disc_pos.x + plane_up * aim_disc_pos.y) * disc_radius
+		var aim_dir := (disc_point - aim_origin).normalized()
+		var aim_end := aim_origin + aim_dir * aim_range
+
+		# 4. Zielstrahl durch diesen Kreisscheiben-Punkt schießen
+		var aim_query := PhysicsRayQueryParameters3D.create(aim_origin, aim_end)
+		aim_query.exclude = [get_rid()]
+		var hit := space_state.intersect_ray(aim_query)
+
+		var target_world_pos := disc_point
 		if hit:
 			target_world_pos = hit["position"]
 			aim_dist = aim_origin.distance_to(target_world_pos)
@@ -265,9 +360,14 @@ func _update_hud_telemetry() -> void:
 			if _is_drone_node(collider):
 				locked_target = collider as Node3D
 				is_aiming_at_drone = true
+		else:
+			aim_dist = plane_dist
 
 		if not camera.is_position_behind(target_world_pos):
 			aim_screen_pos = camera.unproject_position(target_world_pos)
+
+	if cone_material:
+		cone_material.albedo_color = Color(1.0, 0.2, 0.2, 0.22) if is_aiming_at_drone else Color(0.15, 0.95, 0.55, 0.14)
 
 	if hud.has_method("set_target_locked"):
 		hud.set_target_locked(is_aiming_at_drone)

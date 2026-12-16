@@ -4,6 +4,7 @@ extends CanvasLayer
 @export var primary_color: Color = Color(0.15, 0.88, 1.0, 0.85)
 @export var secondary_color: Color = Color(0.95, 0.55, 0.12, 0.9)
 @export var crosshair_color: Color = Color(0.25, 1.0, 0.45, 0.95) ## Kontrastreiches Taktik-Grün
+@export var crosshair_locked_color: Color = Color(1.0, 0.18, 0.18, 0.98) ## Alarm-Rot bei Zielerfassung
 @export var bg_tint: Color = Color(0.05, 0.12, 0.16, 0.45)
 
 @export_group("Kompass & Torso-Anzeige")
@@ -20,6 +21,7 @@ var max_speed: float = 2.0
 var is_reversing: bool = false
 var crosshair_screen_pos: Vector2 = Vector2(-1.0, -1.0)
 var target_distance: float = -1.0
+var target_locked: bool = false
 
 func _ready() -> void:
 	draw_control = Control.new()
@@ -27,6 +29,15 @@ func _ready() -> void:
 	draw_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	draw_control.draw.connect(_on_draw_hud)
 	add_child(draw_control)
+
+func set_target_locked(locked: bool) -> void:
+	if target_locked != locked:
+		target_locked = locked
+		if draw_control:
+			draw_control.queue_redraw()
+
+func set_aim_cone_points(_points: PackedVector2Array) -> void:
+	pass
 
 func update_telemetry(leg_yaw_rad: float, torso_yaw_rad: float, max_torso_angle_deg: float, signed_speed: float, max_spd: float, aim_screen_pos: Vector2 = Vector2(-1.0, -1.0), aim_dist: float = -1.0) -> void:
 	leg_heading_deg = fposmod(-rad_to_deg(leg_yaw_rad), 360.0)
@@ -62,14 +73,15 @@ func _draw_crosshair(aim_pos: Vector2, font: Font) -> void:
 	var bracket_w := 34.0
 	var bracket_h := 24.0
 	var tick := 8.0
+	var active_col := crosshair_locked_color if target_locked else crosshair_color
 
 	# Inneres Fadenkreuz mit dunkler Kontur
-	_draw_outlined_line(aim_pos + Vector2(-gap - line_len, 0), aim_pos + Vector2(-gap, 0), crosshair_color, 1.8)
-	_draw_outlined_line(aim_pos + Vector2(gap, 0), aim_pos + Vector2(gap + line_len, 0), crosshair_color, 1.8)
-	_draw_outlined_line(aim_pos + Vector2(0, -gap - line_len * 0.7), aim_pos + Vector2(0, -gap), crosshair_color, 1.8)
-	_draw_outlined_line(aim_pos + Vector2(0, gap), aim_pos + Vector2(0, gap + line_len * 0.7), crosshair_color, 1.8)
+	_draw_outlined_line(aim_pos + Vector2(-gap - line_len, 0), aim_pos + Vector2(-gap, 0), active_col, 1.8)
+	_draw_outlined_line(aim_pos + Vector2(gap, 0), aim_pos + Vector2(gap + line_len, 0), active_col, 1.8)
+	_draw_outlined_line(aim_pos + Vector2(0, -gap - line_len * 0.7), aim_pos + Vector2(0, -gap), active_col, 1.8)
+	_draw_outlined_line(aim_pos + Vector2(0, gap), aim_pos + Vector2(0, gap + line_len * 0.7), active_col, 1.8)
 	draw_control.draw_circle(aim_pos, 3.2, Color(0.02, 0.05, 0.07, 0.9))
-	draw_control.draw_circle(aim_pos, 2.0, secondary_color)
+	draw_control.draw_circle(aim_pos, 2.0, active_col if target_locked else secondary_color)
 
 	# Äußere Ziel-Klammern (Brackets)
 	var tl := aim_pos + Vector2(-bracket_w, -bracket_h)
@@ -77,21 +89,23 @@ func _draw_crosshair(aim_pos: Vector2, font: Font) -> void:
 	var bl := aim_pos + Vector2(-bracket_w, bracket_h)
 	var br := aim_pos + Vector2(bracket_w, bracket_h)
 
-	_draw_outlined_line(tl, tl + Vector2(tick, 0), crosshair_color, 2.0)
-	_draw_outlined_line(tl, tl + Vector2(0, tick), crosshair_color, 2.0)
+	_draw_outlined_line(tl, tl + Vector2(tick, 0), active_col, 2.0)
+	_draw_outlined_line(tl, tl + Vector2(0, tick), active_col, 2.0)
 
-	_draw_outlined_line(tr, tr + Vector2(-tick, 0), crosshair_color, 2.0)
-	_draw_outlined_line(tr, tr + Vector2(0, tick), crosshair_color, 2.0)
+	_draw_outlined_line(tr, tr + Vector2(-tick, 0), active_col, 2.0)
+	_draw_outlined_line(tr, tr + Vector2(0, tick), active_col, 2.0)
 
-	_draw_outlined_line(bl, bl + Vector2(tick, 0), crosshair_color, 2.0)
-	_draw_outlined_line(bl, bl + Vector2(0, -tick), crosshair_color, 2.0)
+	_draw_outlined_line(bl, bl + Vector2(tick, 0), active_col, 2.0)
+	_draw_outlined_line(bl, bl + Vector2(0, -tick), active_col, 2.0)
 
-	_draw_outlined_line(br, br + Vector2(-tick, 0), crosshair_color, 2.0)
-	_draw_outlined_line(br, br + Vector2(0, -tick), crosshair_color, 2.0)
+	_draw_outlined_line(br, br + Vector2(-tick, 0), active_col, 2.0)
+	_draw_outlined_line(br, br + Vector2(0, -tick), active_col, 2.0)
 
-	# Entfernungsanzeige rechts neben dem Fadenkreuz
+	# Entfernungsanzeige & Lock-Status rechts neben dem Fadenkreuz
 	var dist_text := "%dm" % int(round(target_distance)) if target_distance > 0.0 else "---m"
-	draw_control.draw_string(font, aim_pos + Vector2(bracket_w + 8.0, 4.0), dist_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, crosshair_color)
+	if target_locked:
+		dist_text += " [LOCK]"
+	draw_control.draw_string(font, aim_pos + Vector2(bracket_w + 8.0, 4.0), dist_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, active_col)
 
 func _draw_top_compass(top_pos: Vector2, font: Font) -> void:
 	var half_w := compass_width * 0.5
