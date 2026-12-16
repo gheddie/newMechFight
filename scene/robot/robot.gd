@@ -42,6 +42,7 @@ extends CharacterBody3D
 @export var zoom_smoothness: float = 12.0
 
 const RUN_LOOP_DURATION: float = 1.6
+const LOCK_TOLERANCE_ANGLE_DEG: float = 4.5 ## Einstellbarer Toleranz-Winkel (in Grad) um den Zielstrahl für den Lock-On
 const MechHudScript = preload("res://scene/robot/mech_hud.gd")
 const HomingMissileScript = preload("res://scene/robot/homing_missile.gd")
 
@@ -330,8 +331,59 @@ func _get_drone_root(obj: Object) -> Node3D:
 		current = current.get_parent()
 	return null
 
+func _find_drone_along_aim_ray(aim_origin: Vector3, aim_dir: Vector3, cone_forward: Vector3, max_dist: float) -> Node3D:
+	var space_state := get_world_3d().direct_space_state
+
+	# 1. Direkter Treffer auf dem Zielstrahl hat immer höchste Priorität
+	var aim_query := PhysicsRayQueryParameters3D.create(aim_origin, aim_origin + aim_dir * max_dist)
+	aim_query.exclude = [get_rid()]
+	aim_query.hit_back_faces = true
+	var hit := space_state.intersect_ray(aim_query)
+	if hit:
+		var direct_drone := _get_drone_root(hit.get("collider"))
+		if direct_drone != null:
+			return direct_drone
+
+	# 2. Winkel-Toleranzbereich (LOCK_TOLERANCE_ANGLE_DEG) um den Zielstrahl prüfen
+	var best_drone: Node3D = null
+	var best_cos := cos(deg_to_rad(LOCK_TOLERANCE_ANGLE_DEG))
+	var cos_cone := cos(deg_to_rad(cone_half_angle_deg))
+
+	for node in get_tree().get_nodes_in_group("target_drones"):
+		var drone := node as Node3D
+		if not is_instance_valid(drone) or not drone.is_inside_tree() or not drone.visible:
+			continue
+		if "is_destroyed" in drone and drone.get("is_destroyed"):
+			continue
+
+		var to_drone := drone.global_position - aim_origin
+		var dist := to_drone.length()
+		if dist < 0.2 or dist > max_dist:
+			continue
+
+		var dir_to_drone := to_drone / dist
+
+		# Drohne muss innerhalb des allgemeinen 30°-Kegels liegen
+		if cone_forward.dot(dir_to_drone) < cos_cone:
+			continue
+
+		# Winkelabweichung zwischen Zielstrahl (aim_dir) und Drohne prüfen
+		var aim_cos := aim_dir.dot(dir_to_drone)
+		if aim_cos >= best_cos:
+			# Sichtlinie prüfen, damit nicht durch Hindernisse hindurch gelockt wird
+			var los_query := PhysicsRayQueryParameters3D.create(aim_origin, drone.global_position)
+			los_query.exclude = [get_rid()]
+			var los_hit := space_state.intersect_ray(los_query)
+			if not los_hit or _get_drone_root(los_hit.get("collider")) == drone:
+				best_cos = aim_cos
+				best_drone = drone
+
+	return best_drone
+
 func _is_target_still_valid_in_cone(target: Node3D, aim_origin: Vector3, cone_forward: Vector3) -> bool:
 	if not is_instance_valid(target) or not target.is_inside_tree() or not target.visible:
+		return false
+	if "is_destroyed" in target and target.get("is_destroyed"):
 		return false
 	var to_target := target.global_position - aim_origin
 	var dist := to_target.length()
@@ -391,10 +443,13 @@ func _update_hud_telemetry(delta: float) -> void:
 		if hit:
 			target_world_pos = hit["position"]
 			aim_dist = aim_origin.distance_to(target_world_pos)
-			var collider: Object = hit.get("collider")
-			detected_drone = _get_drone_root(collider)
 		else:
 			aim_dist = plane_dist
+
+		detected_drone = _find_drone_along_aim_ray(aim_origin, aim_dir, plane_normal_forward, aim_range)
+		if detected_drone != null and not hit:
+			target_world_pos = detected_drone.global_position
+			aim_dist = aim_origin.distance_to(target_world_pos)
 
 		if not camera.is_position_behind(target_world_pos):
 			aim_screen_pos = camera.unproject_position(target_world_pos)

@@ -38,3 +38,18 @@ size = Vector3(40, 1, 40)
 
 [node name="TargetDrone" parent="." unique_id=1160869241 instance=ExtResource("3_gdi2y")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.138841, 0.35, 9.693912)
+
+[node name="UI" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="SpawnDroneButton" type="Button" parent="UI"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -185.0
+offset_top = 18.0
+offset_right = -18.0
+offset_bottom = 54.0
+grow_horizontal = 0
+focus_mode = 0
+text = "+ Drohne spawnen"

@@ -1,17 +1,49 @@
 extends Node3D
 
+const TargetDroneScene = preload("res://scene/drone/target_drone.tscn")
+
+@export_group("Drohnen-Spawner")
+@export var spawn_area_x: Vector2 = Vector2(-15.0, 15.0)
+@export var spawn_area_z: Vector2 = Vector2(-15.0, 15.0)
+@export var spawn_height_range: Vector2 = Vector2(1.2, 4.5)
+@export var min_distance_to_robot: float = 4.0
+
 @onready var floor_mesh: CSGBox3D = $Floor
 @onready var markers_node: Node3D = $Markers
+@onready var robot_node: Node3D = get_node_or_null("Robot")
+@onready var spawn_button: Button = $UI/SpawnDroneButton
 
 func _ready() -> void:
 	_apply_calibration_grid()
 	_spawn_distance_markers()
+	if spawn_button:
+		spawn_button.pressed.connect(_on_spawn_drone_pressed)
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Mit Taste 'T' zwischen Echtzeit und 25% Zeitlupe wechseln (ideal zum Prüfen der Füße)
 	if event is InputEventKey and event.pressed and event.keycode == KEY_T:
 		Engine.time_scale = 0.25 if Engine.time_scale == 1.0 else 1.0
 		print("Zeitlupe aktiv: ", Engine.time_scale < 1.0)
+
+func _on_spawn_drone_pressed() -> void:
+	var drone := TargetDroneScene.instantiate()
+	var spawn_pos := _get_random_spawn_position()
+	drone.position = spawn_pos
+	add_child(drone)
+
+func _get_random_spawn_position() -> Vector3:
+	var robot_pos := robot_node.global_position if is_instance_valid(robot_node) else Vector3.ZERO
+	var candidate := Vector3.ZERO
+
+	for _attempt in range(25):
+		var rx := randf_range(spawn_area_x.x, spawn_area_x.y)
+		var rz := randf_range(spawn_area_z.x, spawn_area_z.y)
+		var ry := randf_range(spawn_height_range.x, spawn_height_range.y)
+		candidate = Vector3(rx, ry, rz)
+		if Vector2(candidate.x, candidate.z).distance_to(Vector2(robot_pos.x, robot_pos.z)) >= min_distance_to_robot:
+			break
+
+	return candidate
 
 func _apply_calibration_grid() -> void:
 	# Erzeugt eine 100x100 Pixel Textur (1 Pixel = 1 cm auf einem 1x1m Kachel-Feld)
