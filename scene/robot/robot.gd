@@ -9,6 +9,7 @@ extends CharacterBody3D
 @export var torso_turn_speed: float = 1.8 ## Drehgeschwindigkeit des Oberkörpers (rad/s)
 @export var torso_center_speed: float = 6.0 ## Schnelle Schwenkgeschwindigkeit beim Zentrieren mit Space (rad/s)
 @export_range(10.0, 170.0, 5.0) var max_torso_angle_deg: float = 95.0 ## Maximaler Drehwinkel nach links/rechts
+@export var aim_range: float = 60.0 ## Zielreichweite des Torso-Fadenkreuzes in Metern
 
 @export_group("Animations-Kalibrierung")
 @export_range(0.2, 5.0, 0.05) var stride_length: float = 1.6
@@ -26,15 +27,18 @@ extends CharacterBody3D
 @export var zoom_smoothness: float = 12.0
 
 const RUN_LOOP_DURATION: float = 1.6
+const MechHudScript = preload("res://scene/robot/mech_hud.gd")
 
 @onready var mech_model: Node3D = $Mech_v5
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
+@onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 
 var anim_player: AnimationPlayer
 var anim_tree: AnimationTree
 var skeleton: Skeleton3D
 var spine_bone_idx: int = -1
+var hud: CanvasLayer
 
 var idle_anim_name: String = ""
 var run_anim_name: String = ""
@@ -54,6 +58,11 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	spring_arm.add_excluded_object(get_rid())
 	target_zoom = clamp(spring_arm.spring_length, min_zoom, max_zoom)
+	
+	# 0. MechWarrior-HUD instanziieren
+	hud = MechHudScript.new()
+	hud.name = "MechHUD"
+	add_child(hud)
 	
 	# 1. Skeleton und Spine-Bone für den Gyro-Torso finden
 	var skeletons := mech_model.find_children("*", "Skeleton3D", true, false)
@@ -104,7 +113,6 @@ func _setup_animation_tree() -> void:
 	
 	var blend_tree := AnimationNodeBlendTree.new()
 	
-	# 1. BlendSpace1D für Vorwärts / Idle / Rückwärts
 	var move_space := AnimationNodeBlendSpace1D.new()
 	move_space.min_space = -1.0
 	move_space.max_space = 1.0
@@ -130,7 +138,6 @@ func _setup_animation_tree() -> void:
 	
 	blend_tree.add_node("Locomotion", move_space, Vector2(-450, -80))
 	
-	# 2. Turn-In-Place Animation (falls vorhanden) über Blend2 einmischen
 	var has_turn := turn_anim_name != ""
 	if has_turn:
 		var turn_node := AnimationNodeAnimation.new()
@@ -143,7 +150,6 @@ func _setup_animation_tree() -> void:
 		blend_tree.connect_node("TurnBlend", 0, "Locomotion")
 		blend_tree.connect_node("TurnBlend", 1, "TurnAnim")
 	
-	# 3. Globaler TimeScale-Node für Geschwindigkeit
 	var global_timescale := AnimationNodeTimeScale.new()
 	blend_tree.add_node("SpeedScale", global_timescale, Vector2(50, 0))
 	blend_tree.connect_node("SpeedScale", 0, "TurnBlend" if has_turn else "Locomotion")
@@ -190,7 +196,6 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 
-	# WASD / Pfeiltasten für Beine
 	var forward_input := 0.0
 	if Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"):
 		forward_input += 1.0
@@ -203,7 +208,6 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right"):
 		turn_input -= 1.0
 
-	# Q / E für Oberkörper (Gyro Torso)
 	var torso_input := 0.0
 	if Input.is_key_pressed(KEY_Q):
 		torso_input += 1.0
@@ -220,7 +224,6 @@ func _physics_process(delta: float) -> void:
 			torso_yaw = 0.0
 			is_centering_torso = false
 
-	# Beine drehen und bewegen
 	if abs(turn_input) > 0.01:
 		rotate_y(turn_input * turn_speed * delta)
 
@@ -231,6 +234,37 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_update_camera(delta)
 	_update_animation_tree(delta, turn_input)
+	_update_hud_telemetry()
+
+func _update_hud_telemetry() -> void:
+	if not hud:
+		return
+
+	var signed_speed := velocity.dot(-transform.basis.z)
+	var aim_screen_pos := Vector2(-1.0, -1.0)
+	var aim_dist := -1.0
+
+	if camera:
+		# Zielstrahl direkt aus der Blickrichtung des gedrehten Torsos berechnen
+		var torso_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
+		var torso_forward := -torso_basis.z
+		var aim_origin := global_position + Vector3.UP * 1.25 + torso_forward * 0.6
+		var aim_end := aim_origin + torso_forward * aim_range
+
+		var space_state := get_world_3d().direct_space_state
+		var query := PhysicsRayQueryParameters3D.create(aim_origin, aim_end)
+		query.exclude = [get_rid()]
+		var hit := space_state.intersect_ray(query)
+
+		var target_world_pos := aim_end
+		if hit:
+			target_world_pos = hit["position"]
+			aim_dist = aim_origin.distance_to(target_world_pos)
+
+		if not camera.is_position_behind(target_world_pos):
+			aim_screen_pos = camera.unproject_position(target_world_pos)
+
+	hud.update_telemetry(rotation.y, torso_yaw, max_torso_angle_deg, signed_speed, max_speed, aim_screen_pos, aim_dist)
 
 func _update_camera(delta: float) -> void:
 	time_since_mouse_move += delta
@@ -266,7 +300,6 @@ func _update_animation_tree(delta: float, turn_input: float) -> void:
 
 	anim_tree.set("parameters/Locomotion/blend_position", current_move_blend)
 
-	# Turn-Blend nur aktivieren, wenn A/D gedrückt wird und der Mech nicht gerade schnell läuft
 	var is_turning_in_place := absf(turn_input) > 0.01 and horizontal_speed < 0.25
 	var target_turn_blend := 1.0 if is_turning_in_place else 0.0
 	current_turn_blend = lerpf(current_turn_blend, target_turn_blend, blend_smoothness * delta)
@@ -276,7 +309,6 @@ func _update_animation_tree(delta: float, turn_input: float) -> void:
 	if turn_anim_name != "":
 		anim_tree.set("parameters/TurnBlend/blend_amount", current_turn_blend)
 
-	# Zeit-Skalierung je nach Bewegung (Laufen vs. Drehen auf der Stelle)
 	if horizontal_speed > 0.05:
 		var base_anim_speed := stride_length / RUN_LOOP_DURATION
 		var speed_ratio := horizontal_speed / base_anim_speed
