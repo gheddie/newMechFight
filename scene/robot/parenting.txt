@@ -1,0 +1,8 @@
+Nimm stattdessen den direkten Weg über die Properties (ohne Pose Mode und ohne Shortcut):
+1. Klicke im Object Mode nur das neue Objekt an (allein).
+2. Öffne in der rechten Eigenschaften-Leiste (Properties) das orange Viereck (Object Properties).
+3. Klappe den Bereich Relations auf.
+4. Stelle dort nacheinander diese drei Felder ein:
+	• Parent: RobotArmature
+	• Parent Type: Bone
+	• Bone: [Knochen]
