@@ -5,8 +5,9 @@ extends CharacterBody3D
 @export var acceleration: float = 8.0 ## Beschleunigung beim Anlaufen
 @export var turn_speed: float = 2.2 ## Drehgeschwindigkeit der Beine (rad/s)
 
-@export_group("Gyro-Torso (Q / E)")
+@export_group("Gyro-Torso (Q / E / Space)")
 @export var torso_turn_speed: float = 1.8 ## Drehgeschwindigkeit des Oberkörpers (rad/s)
+@export var torso_center_speed: float = 6.0 ## Schnelle Schwenkgeschwindigkeit beim Zentrieren mit Space (rad/s)
 @export_range(10.0, 170.0, 5.0) var max_torso_angle_deg: float = 95.0 ## Maximaler Drehwinkel nach links/rechts
 
 @export_group("Animations-Kalibrierung")
@@ -15,6 +16,9 @@ extends CharacterBody3D
 
 @export_group("Kamera & Zoom")
 @export var mouse_sensitivity: float = 0.003
+@export var camera_default_pitch_deg: float = -12.0 ## Standard-Neigung der Kamera hinter dem Torso
+@export var camera_return_delay: float = 0.25 ## Wartezeit (s) nach Mausstopp, bis die Kamera zurückschwenkt
+@export var camera_return_speed: float = 5.0 ## Geschwindigkeit des Zurückschwenkens
 @export var min_zoom: float = 1.2
 @export var max_zoom: float = 8.0
 @export var zoom_step: float = 0.4
@@ -35,7 +39,13 @@ var idle_anim_name: String = ""
 var run_anim_name: String = ""
 var current_blend: float = 0.0
 var torso_yaw: float = 0.0
+var is_centering_torso: bool = false
 var target_zoom: float = 2.5
+
+# Kamera-Offsets relativ zur Torso-Blickrichtung
+var cam_offset_yaw: float = 0.0
+var cam_offset_pitch: float = 0.0
+var time_since_mouse_move: float = 0.0
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -84,28 +94,23 @@ func _setup_animation_tree() -> void:
 	anim_tree.name = "MechAnimationTree"
 	add_child(anim_tree)
 	
-	# Root-Node und AnimPlayer verknüpfen
 	anim_tree.root_node = anim_tree.get_path_to(anim_player.get_parent())
 	anim_tree.anim_player = anim_tree.get_path_to(anim_player)
 	
-	# Haupt-BlendTree: [BlendSpace1D (Bewegung)] -> [TimeScale (Geschwindigkeit)] -> [Output]
 	var blend_tree := AnimationNodeBlendTree.new()
 	var move_space := AnimationNodeBlendSpace1D.new()
 	move_space.min_space = -1.0
 	move_space.max_space = 1.0
 	move_space.blend_mode = AnimationNodeBlendSpace1D.BLEND_MODE_INTERPOLATED
 	
-	# Punkt 0.0: Idle
 	var idle_node := AnimationNodeAnimation.new()
 	idle_node.animation = idle_anim_name
 	move_space.add_blend_point(idle_node, 0.0)
 	
-	# Punkt +1.0: Vorwärts laufen
 	var run_fwd_node := AnimationNodeAnimation.new()
 	run_fwd_node.animation = run_anim_name
 	move_space.add_blend_point(run_fwd_node, 1.0)
 	
-	# Punkt -1.0: Rückwärts laufen (via Sub-BlendTree mit TimeScale -1.0)
 	var run_back_tree := AnimationNodeBlendTree.new()
 	var run_back_anim := AnimationNodeAnimation.new()
 	run_back_anim.animation = run_anim_name
@@ -116,7 +121,6 @@ func _setup_animation_tree() -> void:
 	run_back_tree.connect_node("output", 0, "ReverseScale")
 	move_space.add_blend_point(run_back_tree, -1.0)
 	
-	# Globaler TimeScale-Node zur Fußrutsch-Kalibrierung
 	var global_timescale := AnimationNodeTimeScale.new()
 	
 	blend_tree.add_node("Locomotion", move_space, Vector2(-250, 0))
@@ -129,18 +133,18 @@ func _setup_animation_tree() -> void:
 	anim_tree.set("parameters/Locomotion/2/ReverseScale/scale", -1.0)
 	anim_tree.set("parameters/SpeedScale/scale", 1.0)
 	
-	# Nach jedem AnimationTree-Update die Torso-Drehung auf den Spine-Bone addieren
 	anim_tree.mixer_applied.connect(_apply_torso_rotation)
 	anim_tree.active = true
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		camera_pivot.rotate_y(-event.relative.x * mouse_sensitivity)
-		camera_pivot.rotation.x = clamp(
-			camera_pivot.rotation.x - event.relative.y * mouse_sensitivity,
+		cam_offset_yaw -= event.relative.x * mouse_sensitivity
+		cam_offset_pitch = clamp(
+			cam_offset_pitch - event.relative.y * mouse_sensitivity,
 			deg_to_rad(-45),
 			deg_to_rad(60)
 		)
+		time_since_mouse_move = 0.0
 
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -149,6 +153,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			target_zoom = clamp(target_zoom + zoom_step, min_zoom, max_zoom)
 		elif Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+	# Space-Taste startet die schnelle Torso-Zentrierung
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
+		if abs(torso_yaw) > 0.001:
+			is_centering_torso = true
 
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -180,8 +189,16 @@ func _physics_process(delta: float) -> void:
 		torso_input -= 1.0 # Rechts drehen
 
 	if abs(torso_input) > 0.01:
+		# Manuelles Drehen bricht die automatische Zentrierung ab
+		is_centering_torso = false
 		var max_rad := deg_to_rad(max_torso_angle_deg)
 		torso_yaw = clamp(torso_yaw + torso_input * torso_turn_speed * delta, -max_rad, max_rad)
+	elif is_centering_torso:
+		# Schnelles, gleichmäßiges Zurückschwenken auf 0.0 (Beinrichtung)
+		torso_yaw = move_toward(torso_yaw, 0.0, torso_center_speed * delta)
+		if is_zero_approx(torso_yaw):
+			torso_yaw = 0.0
+			is_centering_torso = false
 
 	# Beine drehen und bewegen
 	if abs(turn_input) > 0.01:
@@ -192,30 +209,46 @@ func _physics_process(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
 
 	move_and_slide()
+	_update_camera(delta)
 	_update_animation_tree(delta)
+
+func _update_camera(delta: float) -> void:
+	time_since_mouse_move += delta
+	
+	if time_since_mouse_move >= camera_return_delay:
+		cam_offset_yaw = lerpf(cam_offset_yaw, 0.0, camera_return_speed * delta)
+		cam_offset_pitch = lerpf(cam_offset_pitch, 0.0, camera_return_speed * delta)
+		
+		if abs(cam_offset_yaw) < 0.001:
+			cam_offset_yaw = 0.0
+		if abs(cam_offset_pitch) < 0.001:
+			cam_offset_pitch = 0.0
+	
+	camera_pivot.rotation.y = torso_yaw + cam_offset_yaw
+	camera_pivot.rotation.x = clamp(
+		deg_to_rad(camera_default_pitch_deg) + cam_offset_pitch,
+		deg_to_rad(-55),
+		deg_to_rad(55)
+	)
 
 func _update_animation_tree(delta: float) -> void:
 	if not anim_tree:
 		return
 
-	# Vorwärts-/Rückwärtsgeschwindigkeit entlang der Blickrichtung der Beine berechnen
 	var forward_dir := -transform.basis.z
 	var signed_speed := velocity.dot(forward_dir)
 	var target_blend := clampf(signed_speed / max_speed, -1.0, 1.0)
 
-	# Sanftes Interpolieren zwischen Stehen (0) und Laufen (-1 bis +1)
 	current_blend = lerpf(current_blend, target_blend, blend_smoothness * delta)
 	if abs(current_blend) < 0.005 and abs(target_blend) == 0.0:
 		current_blend = 0.0
 
 	anim_tree.set("parameters/Locomotion/blend_position", current_blend)
 
-	# Schrittgeschwindigkeit exakt an die reale Bodengeschwindigkeit anpassen
 	var horizontal_speed := absf(signed_speed)
 	if horizontal_speed > 0.05:
 		var base_anim_speed := stride_length / RUN_LOOP_DURATION
 		var speed_ratio := horizontal_speed / base_anim_speed
-		# Verhindert extrem langsames Zeitlupen-Zittern kurz vor dem Stillstand
 		anim_tree.set("parameters/SpeedScale/scale", maxf(speed_ratio, 0.35))
 	else:
 		anim_tree.set("parameters/SpeedScale/scale", 1.0)
