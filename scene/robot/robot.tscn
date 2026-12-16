@@ -1,10 +1,26 @@
 [gd_scene format=3 uid="uid://dj3vpe0uy3nv5"]
 
 [ext_resource type="PackedScene" uid="uid://dxnl8xa7f3nyd" path="res://scene/robot/battlemech_mw4_urban_v5.gltf" id="1_xdia4"]
+[ext_resource type="Script" uid="uid://du30wshpfgnur" path="res://scene/robot/robot.gd" id="2_script"]
 
-[node name="Robot" type="Node3D" unique_id=974499659]
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mech"]
+radius = 0.45
+height = 1.6
 
-[node name="battlemech_mw4_urban_v5" parent="." unique_id=874000204 instance=ExtResource("1_xdia4")]
+[node name="Robot" type="CharacterBody3D" unique_id=974499659]
+script = ExtResource("2_script")
 
-[node name="Camera3D" type="Camera3D" parent="battlemech_mw4_urban_v5" unique_id=2070545247]
-transform = Transform3D(-1, 0, 8.7422784e-08, 3.5069874e-08, 0.9160112, 0.40115264, -8.0080234e-08, 0.40115264, -0.9160112, 0, 1.5800021, -1.4230982)
+[node name="Mech_v5" parent="." unique_id=874000204 instance=ExtResource("1_xdia4")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1122334455]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("CapsuleShape3D_mech")
+
+[node name="CameraPivot" type="Node3D" parent="." unique_id=-2061521730]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraPivot" unique_id=-950410619]
+spring_length = 2.5
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D" unique_id=2070545247]

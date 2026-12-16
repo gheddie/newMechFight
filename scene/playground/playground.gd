@@ -1,0 +1,63 @@
+extends Node3D
+
+@onready var floor_mesh: CSGBox3D = $Floor
+@onready var markers_node: Node3D = $Markers
+
+func _ready() -> void:
+	_apply_calibration_grid()
+	_spawn_distance_markers()
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Mit Taste 'T' zwischen Echtzeit und 25% Zeitlupe wechseln (ideal zum Prüfen der Füße)
+	if event is InputEventKey and event.pressed and event.keycode == KEY_T:
+		Engine.time_scale = 0.25 if Engine.time_scale == 1.0 else 1.0
+		print("Zeitlupe aktiv: ", Engine.time_scale < 1.0)
+
+func _apply_calibration_grid() -> void:
+	# Erzeugt eine 100x100 Pixel Textur (1 Pixel = 1 cm auf einem 1x1m Kachel-Feld)
+	var img := Image.create(100, 100, false, Image.FORMAT_RGB8)
+	var col_light := Color(0.28, 0.30, 0.33)
+	var col_dark := Color(0.22, 0.24, 0.27)
+	var col_subgrid := Color(0.35, 0.38, 0.42)
+	var col_border := Color(0.95, 0.55, 0.1) # Orange 1-Meter-Linie
+
+	for x in range(100):
+		for y in range(100):
+			if x == 0 or y == 0:
+				img.set_pixel(x, y, col_border)
+			elif x % 10 == 0 or y % 10 == 0:
+				img.set_pixel(x, y, col_subgrid)
+			elif (x < 50 and y < 50) or (x >= 50 and y >= 50):
+				img.set_pixel(x, y, col_light)
+			else:
+				img.set_pixel(x, y, col_dark)
+
+	var tex := ImageTexture.create_from_image(img)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.uv1_triplanar = true # Sorgt dafür, dass 1 UV-Einheit exakt 1 Meter in der Welt entspricht!
+	floor_mesh.material = mat
+
+func _spawn_distance_markers() -> void:
+	# Platziert alle 1 Meter kleine Markierungen entlang der Z-Achse (-20m bis +20m)
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = 0.02
+	post_mesh.bottom_radius = 0.02
+	post_mesh.height = 0.4
+
+	var mat_major := StandardMaterial3D.new()
+	mat_major.albedo_color = Color(1.0, 0.4, 0.1) # Orange alle 5 Meter
+
+	var mat_minor := StandardMaterial3D.new()
+	mat_minor.albedo_color = Color(0.2, 0.8, 1.0) # Cyan jeden Meter
+
+	for z in range(-18, 19):
+		if z == 0:
+			continue
+		for x_side in [-1.2, 1.2]:
+			var marker := MeshInstance3D.new()
+			marker.mesh = post_mesh
+			marker.position = Vector3(x_side, 0.2, z)
+			marker.material_override = mat_major if z % 5 == 0 else mat_minor
+			markers_node.add_child(marker)
