@@ -19,6 +19,13 @@ var weapon_slot_panels: Array[PanelContainer] = []
 @export var turn_speed: float = 2.2 ## Drehgeschwindigkeit der Beine (rad/s)
 @export var invert_turn_in_reverse: bool = true ## Kehrt im Rückwärtsgang (Schub < 0) die Lenkung (A/D) um
 
+@export_group("HOTAS Steuerung")
+@export var use_hotas_absolute_throttle: bool = true ## True = Physischer Schubhebel bestimmt direkt die Geschwindigkeit (Mitte = Stopp, Vorne = Vorwärts, Hinten = Rückwärts)
+@export var hotas_throttle_center_deadzone: float = 0.08 ## Nullpunkt-Totzone in der Mitte des Schubhebels für sicheres Stehenbleiben
+@export var hotas_deadzone: float = 0.08 ## Totzone für Stick und Ruderwippe
+@export var hotas_aim_sensitivity: float = 2.0 ## Empfindlichkeit des Sticks auf der Ziel-Kreisscheibe (bei relativem Zielen)
+@export var hotas_stick_aims_directly: bool = true ## True = Stick-Position entspricht direkt der Fadenkreuz-Position, False = Stick schiebt relativ
+
 @export_group("Gyro-Torso & Ziel-Kreisscheibe")
 @export var torso_turn_speed: float = 1.8 ## Drehgeschwindigkeit des Oberkörpers mit Q/E (rad/s)
 @export var torso_center_speed: float = 6.0 ## Schnelle Schwenkgeschwindigkeit beim Zentrieren mit Space (rad/s)
@@ -91,6 +98,10 @@ var current_move_blend: float = 0.0
 var current_turn_blend: float = 0.0
 var torso_yaw: float = 0.0
 var is_centering_torso: bool = false
+
+# HOTAS Status-Flags für nahtlosen Parallel-Betrieb mit Maus & Tastatur
+var is_using_hotas_aim: bool = false
+var is_using_hotas_throttle: bool = false
 
 # Normierte 2D-Koordinate innerhalb der Einheits-Kreisscheibe (Länge <= 1.0):
 var aim_disc_pos: Vector2 = Vector2.ZERO
@@ -401,7 +412,9 @@ func _setup_animation_tree() -> void:
 	anim_tree.active = true
 
 func _unhandled_input(event: InputEvent) -> void:
+	# 1. Mausbewegung (übernimmt sofort die Ziel-Kreisscheibe vom HOTAS-Stick)
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		is_using_hotas_aim = false
 		if current_weapon_mode == WeaponMode.AUTOCANNON:
 			aim_disc_pos.y -= event.relative.y * mouse_aim_sensitivity
 			_clamp_autocannon_aim()
@@ -412,6 +425,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				aim_disc_pos = aim_disc_pos.normalized()
 		time_since_mouse_move = 0.0
 
+	# 2. Maustasten & Mausrad
 	if event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			if event.button_index == MOUSE_BUTTON_LEFT:
@@ -424,12 +438,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+	# 3. Tastatur-Shortcuts
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_SPACE:
 			if abs(torso_yaw) > 0.001 or aim_disc_pos.length_squared() > 0.0001:
 				is_centering_torso = true
 		elif event.keycode == KEY_X:
+			is_using_hotas_throttle = false
 			throttle = 0.0
+
+	# 4. HOTAS / Joypad Input-Map Actions (parallel zu Maus & Tastatur)
+	if event.is_action_pressed("fire_weapon"):
+		if current_weapon_mode == WeaponMode.MISSILES:
+			_try_fire_missiles()
+	elif event.is_action_pressed("cycle_weapon"):
+		_cycle_weapon_mode(1)
+	elif event.is_action_pressed("center_torso"):
+		if abs(torso_yaw) > 0.001 or aim_disc_pos.length_squared() > 0.0001:
+			is_centering_torso = true
+	elif event.is_action_pressed("stop_mech"):
+		is_using_hotas_throttle = false
+		throttle = 0.0
 
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -443,34 +472,74 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 
-	var throttle_input := 0.0
+	# --- 1. SCHUBREGLER (Tastatur W/S und HOTAS-Hebel Vorwärts/Rückwärts parallel) ---
+	var key_throttle := 0.0
 	if Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"):
-		throttle_input += 1.0
+		key_throttle += 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down"):
-		throttle_input -= 1.0
+		key_throttle -= 1.0
 
-	if absf(throttle_input) > 0.01:
+	var has_hotas_throttle := InputMap.has_action("throttle_forward") and InputMap.has_action("throttle_backward")
+	var hotas_axis := Input.get_axis("throttle_backward", "throttle_forward") if has_hotas_throttle else 0.0
+
+	if absf(key_throttle) > 0.01:
+		# Tastatur W/S hat sofort Vorrang, wenn eine Taste gedrückt wird
+		is_using_hotas_throttle = false
 		var prev_throttle := throttle
-		throttle = clampf(throttle + throttle_input * throttle_rate * delta, -max_reverse_ratio, 1.0)
+		throttle = clampf(throttle + key_throttle * throttle_rate * delta, -max_reverse_ratio, 1.0)
 		# Beim Durchqueren von 0.0 kurz einrasten, falls man nur anhalten wollte
 		if (prev_throttle > 0.0 and throttle < 0.0) or (prev_throttle < 0.0 and throttle > 0.0):
 			if absf(throttle) < throttle_zero_snap:
 				throttle = 0.0
+	elif use_hotas_absolute_throttle and has_hotas_throttle:
+		# Schubhebel-Mitte (um 0.0) = Stopp | Nach vorne (> 0) = Vorwärts | Nach hinten (< 0) = Rückwärts
+		var target_hotas_throttle := 0.0
+		if absf(hotas_axis) > hotas_throttle_center_deadzone:
+			var active_range := maxf(1.0 - hotas_throttle_center_deadzone, 0.001)
+			var norm_val := (absf(hotas_axis) - hotas_throttle_center_deadzone) / active_range
+			if hotas_axis > 0.0:
+				target_hotas_throttle = norm_val
+			else:
+				target_hotas_throttle = -norm_val * max_reverse_ratio
 
+		if absf(target_hotas_throttle - throttle) > 0.02 or is_using_hotas_throttle:
+			is_using_hotas_throttle = true
+			throttle = target_hotas_throttle
+	elif has_hotas_throttle and absf(hotas_axis) > hotas_deadzone:
+		# Falls use_hotas_absolute_throttle = false: Schubhebel wirkt wie W/S (inkrementell)
+		is_using_hotas_throttle = true
+		var prev_throttle := throttle
+		throttle = clampf(throttle + hotas_axis * throttle_rate * delta, -max_reverse_ratio, 1.0)
+		if (prev_throttle > 0.0 and throttle < 0.0) or (prev_throttle < 0.0 and throttle > 0.0):
+			if absf(throttle) < throttle_zero_snap:
+				throttle = 0.0
+
+	# --- 2. BEIN-LENKUNG (A/D und HOTAS Ruderwippe/Pedale parallel) ---
 	var turn_input := 0.0
 	if Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left"):
 		turn_input += 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right"):
 		turn_input -= 1.0
 
+	if InputMap.has_action("turn_left") and InputMap.has_action("turn_right"):
+		var hotas_turn := Input.get_axis("turn_right", "turn_left")
+		if absf(hotas_turn) > hotas_deadzone:
+			turn_input = hotas_turn
+
 	if invert_turn_in_reverse and throttle < -0.01:
 		turn_input = -turn_input
 
+	# --- 3. TORSO-DREHUNG (Q/E und HOTAS Stick X/Twist parallel) ---
 	var torso_input := 0.0
 	if Input.is_key_pressed(KEY_Q):
 		torso_input += 1.0
 	if Input.is_key_pressed(KEY_E):
 		torso_input -= 1.0
+
+	if InputMap.has_action("torso_left") and InputMap.has_action("torso_right"):
+		var hotas_torso := Input.get_axis("torso_right", "torso_left")
+		if absf(hotas_torso) > hotas_deadzone:
+			torso_input = hotas_torso
 
 	if abs(torso_input) > 0.01:
 		is_centering_torso = false
@@ -484,8 +553,33 @@ func _physics_process(delta: float) -> void:
 			aim_disc_pos = Vector2.ZERO
 			is_centering_torso = false
 
+	# --- 4. ZIEL-KREISSCHEIBE (HOTAS-Stick & Maus parallel) ---
+	if InputMap.has_action("aim_up") and InputMap.has_action("aim_down"):
+		var stick_y := Input.get_axis("aim_down", "aim_up")
+		var stick_x := Input.get_axis("aim_left", "aim_right") if (InputMap.has_action("aim_left") and InputMap.has_action("aim_right")) else 0.0
+		var stick_vec := Vector2(stick_x, stick_y)
+
+		if stick_vec.length() > hotas_deadzone:
+			is_using_hotas_aim = true
+			time_since_mouse_move = 0.0
+			if hotas_stick_aims_directly:
+				if current_weapon_mode == WeaponMode.AUTOCANNON:
+					aim_disc_pos.y = stick_vec.y
+					_clamp_autocannon_aim()
+				else:
+					aim_disc_pos = stick_vec.limit_length(1.0)
+			else:
+				if current_weapon_mode == WeaponMode.AUTOCANNON:
+					aim_disc_pos.y += stick_vec.y * hotas_aim_sensitivity * delta
+					_clamp_autocannon_aim()
+				else:
+					aim_disc_pos = (aim_disc_pos + stick_vec * hotas_aim_sensitivity * delta).limit_length(1.0)
+		elif is_using_hotas_aim and hotas_stick_aims_directly:
+			aim_disc_pos = Vector2.ZERO
+			is_using_hotas_aim = false
+
 	time_since_mouse_move += delta
-	if current_weapon_mode == WeaponMode.MISSILES and aim_return_speed > 0.0 and time_since_mouse_move >= aim_return_delay and aim_disc_pos.length_squared() > 0.0:
+	if not is_using_hotas_aim and current_weapon_mode == WeaponMode.MISSILES and aim_return_speed > 0.0 and time_since_mouse_move >= aim_return_delay and aim_disc_pos.length_squared() > 0.0:
 		aim_disc_pos = aim_disc_pos.lerp(Vector2.ZERO, aim_return_speed * delta)
 		if aim_disc_pos.length() < 0.002:
 			aim_disc_pos = Vector2.ZERO
@@ -507,11 +601,15 @@ func _physics_process(delta: float) -> void:
 	_update_animation_tree(delta, turn_input)
 	_update_hud_telemetry(delta)
 
-	# Dauerfeuer der Schnellfeuerkanone bei gedrückter linker Maustaste
+	# Dauerfeuer der Schnellfeuerkanone bei gedrückter linker Maustaste ODER HOTAS-Trigger
+	var trigger_held := (
+		(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+		or Input.is_action_pressed("fire_weapon")
+	)
+
 	if (
 		current_weapon_mode == WeaponMode.AUTOCANNON
-		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		and trigger_held
 		and autocannon_fire_timer <= 0.0
 		and forearm_aim_weight >= 0.75
 	):

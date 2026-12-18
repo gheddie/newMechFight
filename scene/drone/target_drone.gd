@@ -23,21 +23,21 @@ enum AIState {
 
 @export_group("Flugverhalten (Patrouille)")
 @export var movement_mode: MovementMode = MovementMode.PATROL_LINE
-@export var move_speed: float = 3.0
+@export var move_speed: float = 1.4
 @export var patrol_distance: float = 6.0 ## Halbe Strecke links/rechts (PATROL_LINE) oder Radius (ORBIT)
 @export var patrol_axis: Vector3 = Vector3.RIGHT ## Bewegungsrichtung relativ zur Startausrichtung
-@export var hover_amplitude: float = 0.25 ## Höhen-Pendeln in Metern
-@export var hover_frequency: float = 2.2 ## Geschwindigkeit des Schwebe-Pendelns
+@export var hover_amplitude: float = 0.15 ## Höhen-Pendeln in Metern
+@export var hover_frequency: float = 1.2 ## Geschwindigkeit des Schwebe-Pendelns
 @export var face_movement_dir: bool = true
 
 @export_group("KI & Kampfverhalten")
 @export var ai_enabled: bool = true ## Aktiviert Erkennung, Ausweichmanöver und Gegenfeuer
 @export var detection_range: float = 38.0 ## Reichweite, ab der die Drohne den Roboter angreift (m)
 @export var lose_target_range: float = 48.0 ## Reichweite, ab der die Drohne wieder auf Patrouille geht (m)
-@export var preferred_combat_distance: float = 16.0 ## Bevorzugter Abstand zum Roboter im Kampf (m)
-@export var combat_speed: float = 5.5 ## Fluggeschwindigkeit bei Ausweichmanövern (m/s)
+@export var preferred_combat_distance: float = 18.0 ## Bevorzugter Abstand zum Roboter im Kampf (m)
+@export var combat_speed: float = 2.1 ## Fluggeschwindigkeit bei Ausweichmanövern (m/s)
 @export var combat_hover_height: float = 2.2 ## Flughöhe über dem Roboter im Kampf (m)
-@export var strafe_switch_interval: float = 2.2 ## Zeit (s) bis zum nächsten Richtungswechsel
+@export var strafe_switch_interval: float = 5.5 ## Zeit (s) bis zum nächsten Richtungswechsel
 
 @export_group("KI Bewaffnung")
 @export var can_shoot: bool = true
@@ -59,6 +59,7 @@ var flash_timer: float = 0.0
 var ai_state: AIState = AIState.PATROL
 var target_robot: Node3D = null
 var strafe_direction: float = 1.0
+var smooth_strafe: float = 1.0
 var strafe_timer: float = 0.0
 var fire_timer: float = 1.2
 var is_firing_burst: bool = false
@@ -83,7 +84,8 @@ func _ready() -> void:
 	spawn_basis = global_transform.basis
 	current_hp = max_hp
 	strafe_direction = 1.0 if randf() > 0.5 else -1.0
-	strafe_timer = randf_range(0.8, strafe_switch_interval)
+	smooth_strafe = strafe_direction
+	strafe_timer = randf_range(2.5, strafe_switch_interval)
 	
 	if mesh_instance and mesh_instance.get_active_material(0) is StandardMaterial3D:
 		base_material = mesh_instance.get_active_material(0).duplicate()
@@ -235,7 +237,7 @@ func _process_patrol_movement(delta: float) -> void:
 
 	var move_delta := target_pos - global_position
 	var desired_vel := move_delta / maxf(delta, 0.0001)
-	velocity = velocity.lerp(desired_vel, 6.0 * delta)
+	velocity = velocity.lerp(desired_vel, 2.5 * delta)
 	move_and_slide()
 
 	if face_movement_dir:
@@ -243,14 +245,18 @@ func _process_patrol_movement(delta: float) -> void:
 		if flat_vel.length_squared() > 0.05:
 			var look_target := global_position + flat_vel
 			var target_basis := global_transform.looking_at(look_target, Vector3.UP).basis
-			global_transform.basis = global_transform.basis.slerp(target_basis, 8.0 * delta).orthonormalized()
+			global_transform.basis = global_transform.basis.slerp(target_basis, 4.0 * delta).orthonormalized()
 
 func _process_combat_movement(delta: float) -> void:
-	# Ausweichrichtung regelmäßig wechseln
+	# Ausweichrichtung selten und träge wechseln
 	strafe_timer -= delta
 	if strafe_timer <= 0.0:
-		strafe_direction = -strafe_direction if randf() > 0.25 else strafe_direction
-		strafe_timer = randf_range(strafe_switch_interval * 0.65, strafe_switch_interval * 1.35)
+		if randf() > 0.45:
+			strafe_direction = -strafe_direction
+		strafe_timer = randf_range(strafe_switch_interval * 0.8, strafe_switch_interval * 1.4)
+
+	# Sanftes Abbremsen und Beschleunigen bei Richtungswechseln
+	smooth_strafe = lerpf(smooth_strafe, strafe_direction, 1.4 * delta)
 
 	var robot_center := target_robot.global_position + Vector3.UP * 1.25
 	var to_robot := target_robot.global_position - global_position
@@ -260,22 +266,25 @@ func _process_combat_movement(delta: float) -> void:
 	var forward_dir := horiz_to_robot.normalized() if dist > 0.01 else -global_transform.basis.z
 	var right_dir := forward_dir.cross(Vector3.UP).normalized()
 
-	# Optimalen Abstand zum Roboter halten & gleichzeitig seitlich um ihn herum schweben
-	var radial_factor := clampf((dist - preferred_combat_distance) * 0.35, -1.0, 1.0)
-	var desired_y := target_robot.global_position.y + combat_hover_height + sin(time_passed * hover_frequency * 1.3) * hover_amplitude
+	# Optimalen Abstand ruhiger halten & weich seitlich gleiten
+	var radial_factor := clampf((dist - preferred_combat_distance) * 0.18, -0.7, 0.7)
+	var desired_y := target_robot.global_position.y + combat_hover_height + sin(time_passed * hover_frequency) * hover_amplitude
 
-	var move_dir := (forward_dir * radial_factor + right_dir * strafe_direction * 0.9).normalized()
-	var desired_vel := move_dir * combat_speed
-	desired_vel.y = (desired_y - global_position.y) * 3.0
+	var move_vec := forward_dir * radial_factor + right_dir * smooth_strafe * 0.85
+	if move_vec.length() > 1.0:
+		move_vec = move_vec.normalized()
 
-	velocity = velocity.lerp(desired_vel, 5.0 * delta)
+	var desired_vel := move_vec * combat_speed
+	desired_vel.y = (desired_y - global_position.y) * 1.5
+
+	velocity = velocity.lerp(desired_vel, 1.8 * delta)
 	move_and_slide()
 
-	# Im Kampf immer auf den Roboter ausgerichtet bleiben
+	# Im Kampf ruhig auf den Roboter ausgerichtet bleiben
 	var aim_dir := (robot_center - global_position)
 	if aim_dir.length_squared() > 0.001:
 		var target_basis := global_transform.looking_at(global_position + aim_dir, Vector3.UP).basis
-		global_transform.basis = global_transform.basis.slerp(target_basis, 10.0 * delta).orthonormalized()
+		global_transform.basis = global_transform.basis.slerp(target_basis, 5.0 * delta).orthonormalized()
 
 	# Gegenfeuer abgeben
 	if can_shoot and not is_firing_burst:
@@ -390,13 +399,13 @@ func take_damage(amount: float) -> void:
 	current_hp = maxf(current_hp - amount, 0.0)
 	_update_health_bar()
 
-	# Bei Treffer sofort in den Kampfmodus wechseln und Ausweichrichtung ändern
+	# Bei Treffer in den Kampfmodus wechseln, aber ohne hektisches Haken-Schlagen
 	if ai_enabled:
 		if not is_instance_valid(target_robot):
 			target_robot = _find_robot()
 		_enter_combat_state()
-		strafe_direction = -strafe_direction
-		strafe_timer = strafe_switch_interval
+		if strafe_timer < 1.5:
+			strafe_timer = 2.5
 
 	flash_timer = hit_flash_duration
 	if base_material:

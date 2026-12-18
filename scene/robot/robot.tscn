@@ -9,6 +9,8 @@ height = 1.6
 
 [node name="Robot" type="CharacterBody3D" unique_id=974499659]
 script = ExtResource("2_script")
+invert_turn_in_reverse = false
+lock_on_time = 0.2
 
 [node name="Mech_v5" parent="." unique_id=874000204 instance=ExtResource("1_xdia4")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
