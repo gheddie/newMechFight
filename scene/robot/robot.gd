@@ -7,6 +7,9 @@ var weapon_ui_layer: CanvasLayer
 var weapon_slot_panels: Array[PanelContainer] = []
 # -------------------
 
+@export_group("Aussehen & Details")
+@export var use_mech_details: bool = true ## Aktiviert prozedurale Anbauteile, Flecktarn & Warnstreifen
+
 @export_group("Bewegung")
 @export var max_speed: float = 2.0 ## Maximale Vorwärtsgeschwindigkeit (m/s)
 @export var max_reverse_ratio: float = 0.6 ## Maximale Rückwärtsgeschwindigkeit als Anteil von max_speed (0.6 = 60 %)
@@ -126,6 +129,8 @@ func _ready() -> void:
 	var skeletons := mech_model.find_children("*", "Skeleton3D", true, false)
 	if skeletons.size() > 0:
 		skeleton = skeletons[0]
+		if use_mech_details:
+			MechDetailBuilder.build_details(skeleton)
 		spine_bone_idx = skeleton.find_bone("Spine")
 		if spine_bone_idx == -1:
 			push_warning("Knochen 'Spine' nicht im Skeleton3D gefunden!")
