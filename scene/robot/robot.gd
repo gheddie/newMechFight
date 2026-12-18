@@ -40,6 +40,11 @@ var weapon_slot_panels: Array[PanelContainer] = []
 @export var forearm_aim_blend_speed: float = 12.0 ## Wie weich die Unterarme auf das Ziel einschwenken und zurückkehren
 @export_range(0.0, 85.0, 1.0) var forearm_max_up_angle_deg: float = 30.0 ## Maximaler Aufwärts-Winkel der Unterarme über die Horizontale (in Grad)
 @export_range(0.0, 85.0, 1.0) var forearm_max_down_angle_deg: float = 30.0 ## Maximaler Abwärts-Winkel der Unterarme unter die Horizontale (in Grad)
+@export var autocannon_fire_rate: float = 9.0 ## Schüsse pro Sekunde im Dauerfeuer
+@export var autocannon_damage: float = 18.0 ## Schaden pro Geschoss
+@export var autocannon_projectile_speed: float = 75.0 ## Fluggeschwindigkeit der Leuchtspur-Projektile (m/s)
+@export var autocannon_spread_deg: float = 1.2 ## Leichte Streuung pro Schuss (in Grad)
+@export var forearm_muzzle_offset: float = 0.34 ## Abstand vom Unterarm-Gelenk bis zur Mündung (in Metern)
 
 @export_group("Animations-Kalibrierung")
 @export_range(0.2, 5.0, 0.05) var stride_length: float = 1.6
@@ -92,6 +97,13 @@ var is_aiming_at_drone: bool = false
 var missile_cooldown_timer: float = 0.0
 var is_firing_salvo: bool = false
 
+# Schnellfeuerkanonen-Status
+var autocannon_fire_timer: float = 0.0
+var autocannon_next_left: bool = true
+var active_autocannon_shells: Array[Dictionary] = []
+var shell_mesh: CylinderMesh
+var shell_material: StandardMaterial3D
+
 # Optionale 3D-Visualisierung für den 30°-Kegel vom Kopf
 var cone_mesh_instance: MeshInstance3D
 var cone_material: StandardMaterial3D
@@ -129,7 +141,10 @@ func _ready() -> void:
 	# 3. Optionalen 3D-Kegel aufbauen
 	_setup_aim_cone_visual()
 
-	# 4. Waffen-Modus-Leiste in der rechten oberen Bildschirmecke erstellen
+	# 4. Leuchtspur-Projektil-Ressourcen vorbereiten
+	_setup_autocannon_resources()
+
+	# 5. Waffen-Modus-Leiste in der rechten oberen Bildschirmecke erstellen
 	_setup_weapon_mode_ui()
 
 # --- WAFFEN-MODI UI & LOGIK ---
@@ -235,6 +250,20 @@ func _update_weapon_mode_ui() -> void:
 		if panel.get_child_count() > 0:
 			(panel.get_child(0) as Control).queue_redraw()
 # ------------------------------
+
+func _setup_autocannon_resources() -> void:
+	shell_mesh = CylinderMesh.new()
+	shell_mesh.top_radius = 0.025
+	shell_mesh.bottom_radius = 0.025
+	shell_mesh.height = 0.75
+	shell_mesh.radial_segments = 8
+
+	shell_material = StandardMaterial3D.new()
+	shell_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shell_material.albedo_color = Color(1.0, 0.85, 0.3, 1.0)
+	shell_material.emission_enabled = true
+	shell_material.emission = Color(1.0, 0.65, 0.15)
+	shell_material.emission_energy_multiplier = 2.5
 
 func _setup_aim_cone_visual() -> void:
 	cone_mesh_instance = MeshInstance3D.new()
@@ -394,6 +423,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if missile_cooldown_timer > 0.0:
 		missile_cooldown_timer = maxf(missile_cooldown_timer - delta, 0.0)
+	if autocannon_fire_timer > 0.0:
+		autocannon_fire_timer = maxf(autocannon_fire_timer - delta, 0.0)
 
 	if not is_on_floor():
 		velocity += get_gravity() * delta
@@ -449,6 +480,18 @@ func _physics_process(delta: float) -> void:
 	_update_camera()
 	_update_animation_tree(delta, turn_input)
 	_update_hud_telemetry(delta)
+
+	# Dauerfeuer der Schnellfeuerkanone bei gedrückter linker Maustaste
+	if (
+		current_weapon_mode == WeaponMode.AUTOCANNON
+		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		and autocannon_fire_timer <= 0.0
+		and forearm_aim_weight >= 0.75
+	):
+		_fire_autocannon_round()
+
+	_update_autocannon_shells(delta)
 
 func _get_drone_root(obj: Object) -> Node3D:
 	if not obj is Node:
@@ -643,6 +686,117 @@ func _update_hud_telemetry(delta: float) -> void:
 
 	hud.update_telemetry(rotation.y, torso_yaw, max_torso_angle_deg, signed_speed, max_speed, aim_screen_pos, aim_dist)
 
+# --- SCHNELLFEUERKANONE ---
+func _fire_autocannon_round() -> void:
+	autocannon_fire_timer = 1.0 / maxf(autocannon_fire_rate, 0.1)
+
+	var bone_idx := forearm_l_bone_idx if autocannon_next_left else forearm_r_bone_idx
+	autocannon_next_left = not autocannon_next_left
+
+	var head_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
+	var torso_forward := -head_basis.z
+	var torso_right := head_basis.x
+
+	var spawn_pos := global_position + Vector3.UP * (head_height - 0.35) + torso_right * (-0.38 if not autocannon_next_left else 0.38) + torso_forward * 0.45
+	var shoot_dir := torso_forward
+
+	if skeleton and bone_idx != -1:
+		var bone_global := skeleton.global_transform * skeleton.get_bone_global_pose(bone_idx)
+		var arm_dir := (-bone_global.basis.y).normalized()
+		spawn_pos = bone_global.origin + arm_dir * forearm_muzzle_offset
+		if current_target_world_pos != Vector3.ZERO:
+			var to_target := current_target_world_pos - spawn_pos
+			if to_target.length_squared() > 0.01:
+				shoot_dir = to_target.normalized()
+			else:
+				shoot_dir = arm_dir
+		else:
+			shoot_dir = arm_dir
+
+	if autocannon_spread_deg > 0.0:
+		var spread_rad := deg_to_rad(autocannon_spread_deg)
+		var rand_yaw := randf_range(-spread_rad, spread_rad)
+		var rand_pitch := randf_range(-spread_rad, spread_rad)
+		shoot_dir = (shoot_dir + torso_right * rand_yaw + Vector3.UP * rand_pitch).normalized()
+
+	var mesh_inst := MeshInstance3D.new()
+	mesh_inst.mesh = shell_mesh
+	mesh_inst.material_override = shell_material
+	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_parent().add_child(mesh_inst)
+	mesh_inst.global_position = spawn_pos
+	_orient_tracer_mesh(mesh_inst, spawn_pos, shoot_dir)
+
+	active_autocannon_shells.append({
+		"node": mesh_inst,
+		"pos": spawn_pos,
+		"dir": shoot_dir,
+		"traveled": 0.0
+	})
+
+func _orient_tracer_mesh(mesh_inst: MeshInstance3D, origin: Vector3, dir: Vector3) -> void:
+	var up_ref := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
+	mesh_inst.look_at(origin + dir, up_ref)
+	mesh_inst.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+
+func _update_autocannon_shells(delta: float) -> void:
+	if active_autocannon_shells.is_empty():
+		return
+
+	var space_state := get_world_3d().direct_space_state
+	var max_dist := aim_range * 1.25
+
+	for i in range(active_autocannon_shells.size() - 1, -1, -1):
+		var shell := active_autocannon_shells[i]
+		var mesh_inst: MeshInstance3D = shell["node"]
+		if not is_instance_valid(mesh_inst):
+			active_autocannon_shells.remove_at(i)
+			continue
+
+		var pos: Vector3 = shell["pos"]
+		var dir: Vector3 = shell["dir"]
+		var step_dist := autocannon_projectile_speed * delta
+		var next_pos := pos + dir * step_dist
+
+		var query := PhysicsRayQueryParameters3D.create(pos, next_pos)
+		query.exclude = [get_rid()]
+		query.hit_back_faces = true
+		var hit := space_state.intersect_ray(query)
+
+		if hit:
+			var collider: Object = hit.get("collider")
+			var drone := _get_drone_root(collider)
+			if drone != null:
+				_apply_autocannon_damage(drone, hit.get("position", next_pos))
+			elif collider and collider.has_method("take_damage"):
+				collider.call("take_damage", autocannon_damage)
+			mesh_inst.queue_free()
+			active_autocannon_shells.remove_at(i)
+			continue
+
+		shell["pos"] = next_pos
+		shell["traveled"] += step_dist
+		if shell["traveled"] >= max_dist:
+			mesh_inst.queue_free()
+			active_autocannon_shells.remove_at(i)
+		else:
+			mesh_inst.global_position = next_pos
+
+func _apply_autocannon_damage(drone: Node3D, hit_pos: Vector3) -> void:
+	if not is_instance_valid(drone):
+		return
+	if drone.has_method("take_damage"):
+		drone.call("take_damage", autocannon_damage)
+	elif drone.has_method("apply_damage"):
+		drone.call("apply_damage", autocannon_damage)
+	elif drone.has_method("hit"):
+		drone.call("hit", autocannon_damage, hit_pos)
+	elif "health" in drone:
+		drone.set("health", float(drone.get("health")) - autocannon_damage)
+	elif "hp" in drone:
+		drone.set("hp", float(drone.get("hp")) - autocannon_damage)
+# --------------------------
+
 func _try_fire_missiles() -> void:
 	if is_firing_salvo or missile_cooldown_timer > 0.0:
 		return
@@ -752,7 +906,6 @@ func _aim_forearm_bone_at_target(bone_idx: int, world_target: Vector3, weight: f
 	var bone_global := skeleton.global_transform * skeleton.get_bone_global_pose(bone_idx)
 	var head_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
 	var torso_forward := -head_basis.z
-	var torso_right := head_basis.x
 
 	# Neigungswinkel der Unterarme direkt vom Kegel-Fadenkreuz (aim_disc_pos.y) ableiten
 	# und exakt auf [-forearm_max_down_angle_deg, +forearm_max_up_angle_deg] begrenzen
