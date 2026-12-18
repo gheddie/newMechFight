@@ -1,5 +1,12 @@
 extends CharacterBody3D
 
+# --- WAFFEN-MODI ---
+enum WeaponMode { MISSILES, AUTOCANNON }
+var current_weapon_mode: WeaponMode = WeaponMode.MISSILES
+var weapon_ui_layer: CanvasLayer
+var weapon_slot_panels: Array[PanelContainer] = []
+# -------------------
+
 @export_group("Bewegung")
 @export var max_speed: float = 2.0 ## Maximale Laufgeschwindigkeit (m/s)
 @export var acceleration: float = 8.0 ## Beschleunigung beim Anlaufen
@@ -108,6 +115,102 @@ func _ready() -> void:
 
 	# 3. Optionalen 3D-Kegel aufbauen
 	_setup_aim_cone_visual()
+
+	# 4. Waffen-Modus-Leiste in der rechten oberen Bildschirmecke erstellen
+	_setup_weapon_mode_ui()
+
+# --- WAFFEN-MODI UI & LOGIK ---
+func _setup_weapon_mode_ui() -> void:
+	weapon_ui_layer = CanvasLayer.new()
+	weapon_ui_layer.name = "WeaponModeUI"
+	weapon_ui_layer.layer = 5
+	add_child(weapon_ui_layer)
+
+	var hbox := HBoxContainer.new()
+	hbox.alignment = BoxContainer.ALIGNMENT_END
+	hbox.add_theme_constant_override("separation", 10)
+	hbox.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	hbox.offset_top = 18.0
+	hbox.offset_right = -18.0
+	hbox.offset_left = -140.0
+	hbox.offset_bottom = 70.0
+	hbox.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	weapon_ui_layer.add_child(hbox)
+
+	weapon_slot_panels.clear()
+	for i in range(2):
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size = Vector2(52, 52)
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		var icon := Control.new()
+		icon.custom_minimum_size = Vector2(40, 40)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.draw.connect(_draw_weapon_icon.bind(icon, i))
+		panel.add_child(icon)
+
+		hbox.add_child(panel)
+		weapon_slot_panels.append(panel)
+
+	_update_weapon_mode_ui()
+
+func _draw_weapon_icon(ctrl: Control, mode_idx: int) -> void:
+	var c := ctrl.size * 0.5
+	var col := Color(0.95, 0.98, 1.0) if current_weapon_mode == mode_idx else Color(0.65, 0.72, 0.78)
+
+	match mode_idx:
+		0: # Icon 1: Rakete (LRM)
+			var tip := PackedVector2Array([c + Vector2(0, -14), c + Vector2(6, -5), c + Vector2(-6, -5)])
+			ctrl.draw_colored_polygon(tip, col)
+			ctrl.draw_rect(Rect2(c.x - 4, c.y - 5, 8, 15), col)
+			ctrl.draw_line(c + Vector2(-4, 6), c + Vector2(-9, 12), col, 2.5)
+			ctrl.draw_line(c + Vector2(4, 6), c + Vector2(9, 12), col, 2.5)
+		1: # Icon 2: Schnellfeuerkanone (3 Projektile)
+			for offset_x in [-9.0, 0.0, 9.0]:
+				ctrl.draw_rect(Rect2(c.x + offset_x - 2.5, c.y - 10, 5, 20), col)
+
+func _cycle_weapon_mode(step: int) -> void:
+	var next_idx := posmod(int(current_weapon_mode) + step, 2)
+	current_weapon_mode = next_idx as WeaponMode
+
+	# Lock-On beim Verlassen des Raketen-Modus sofort zurücksetzen
+	if current_weapon_mode != WeaponMode.MISSILES:
+		locked_target = null
+		hovered_drone = null
+		lock_progress = 0.0
+		is_aiming_at_drone = false
+		# Horizontale Abweichung auf der Kreisscheibe zurücksetzen, da hier nur vertikal gezielt wird
+		aim_disc_pos.x = 0.0
+
+	_update_weapon_mode_ui()
+
+func _update_weapon_mode_ui() -> void:
+	for i in range(weapon_slot_panels.size()):
+		var panel := weapon_slot_panels[i]
+		var is_selected := (i == int(current_weapon_mode))
+
+		var style := StyleBoxFlat.new()
+		style.corner_radius_top_left = 6
+		style.corner_radius_top_right = 6
+		style.corner_radius_bottom_left = 6
+		style.corner_radius_bottom_right = 6
+		style.border_width_left = 2
+		style.border_width_right = 2
+		style.border_width_top = 2
+		style.border_width_bottom = 2
+
+		if is_selected:
+			style.bg_color = Color(0.12, 0.48, 0.65, 0.85)
+			style.border_color = Color(0.35, 0.9, 1.0, 1.0)
+		else:
+			style.bg_color = Color(0.08, 0.1, 0.14, 0.55)
+			style.border_color = Color(0.3, 0.35, 0.42, 0.7)
+
+		panel.add_theme_stylebox_override("panel", style)
+		if panel.get_child_count() > 0:
+			(panel.get_child(0) as Control).queue_redraw()
+# ------------------------------
 
 func _setup_aim_cone_visual() -> void:
 	cone_mesh_instance = MeshInstance3D.new()
@@ -235,15 +338,25 @@ func _setup_animation_tree() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		aim_disc_pos.x += event.relative.x * mouse_aim_sensitivity
-		aim_disc_pos.y -= event.relative.y * mouse_aim_sensitivity
-		if aim_disc_pos.length() > 1.0:
-			aim_disc_pos = aim_disc_pos.normalized()
+		if current_weapon_mode == WeaponMode.AUTOCANNON:
+			aim_disc_pos.x = 0.0
+			aim_disc_pos.y = clampf(aim_disc_pos.y - event.relative.y * mouse_aim_sensitivity, -1.0, 1.0)
+		else:
+			aim_disc_pos.x += event.relative.x * mouse_aim_sensitivity
+			aim_disc_pos.y -= event.relative.y * mouse_aim_sensitivity
+			if aim_disc_pos.length() > 1.0:
+				aim_disc_pos = aim_disc_pos.normalized()
 		time_since_mouse_move = 0.0
 
 	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			_try_fire_missiles()
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				if current_weapon_mode == WeaponMode.MISSILES:
+					_try_fire_missiles()
+			elif event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_cycle_weapon_mode(1)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_cycle_weapon_mode(-1)
 		elif Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -390,6 +503,7 @@ func _update_hud_telemetry(delta: float) -> void:
 	var aim_screen_pos := Vector2(-1.0, -1.0)
 	var aim_dist := -1.0
 	var detected_drone: Node3D = null
+	var lock_enabled := (current_weapon_mode == WeaponMode.MISSILES)
 
 	var head_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
 	var plane_normal_forward := -head_basis.z
@@ -434,38 +548,44 @@ func _update_hud_telemetry(delta: float) -> void:
 		else:
 			aim_dist = plane_dist
 
-		detected_drone = _find_drone_along_aim_ray(aim_origin, aim_dir, plane_normal_forward, aim_range)
-		if detected_drone != null and not hit:
-			target_world_pos = detected_drone.global_position
-			aim_dist = aim_origin.distance_to(target_world_pos)
+		if lock_enabled:
+			detected_drone = _find_drone_along_aim_ray(aim_origin, aim_dir, plane_normal_forward, aim_range)
+			if detected_drone != null and not hit:
+				target_world_pos = detected_drone.global_position
+				aim_dist = aim_origin.distance_to(target_world_pos)
 
 		if not camera.is_position_behind(target_world_pos):
 			aim_screen_pos = camera.unproject_position(target_world_pos)
 
-	# 5. Bestehenden Lock prüfen: bleibt erhalten, solange die Drohne gültig und im 30°-Bereich ist
-	if is_instance_valid(locked_target):
-		if not _is_target_still_valid_in_cone(locked_target, aim_origin, plane_normal_forward):
-			locked_target = null
-			lock_progress = 0.0
-
-	# 6. Neuen Lock aufbauen (falls noch keine Drohne gelockt ist oder eine andere anvisiert wird)
-	if detected_drone != null:
-		if detected_drone != locked_target:
-			if detected_drone != hovered_drone:
-				hovered_drone = detected_drone
-				lock_progress = 0.0
-			var step := delta / maxf(lock_on_time, 0.01)
-			lock_progress = minf(lock_progress + step, 1.0)
-			if lock_progress >= 1.0:
-				locked_target = hovered_drone
-				hovered_drone = null
-	else:
+	if not lock_enabled:
+		locked_target = null
 		hovered_drone = null
-		# Nur unvollständigen Fortschritt abbauen; ein bereits abgeschlossener Lock (locked_target) bleibt bestehen!
-		if not is_instance_valid(locked_target):
-			lock_progress = maxf(lock_progress - lock_decay_rate * delta, 0.0)
+		lock_progress = 0.0
+	else:
+		# 5. Bestehenden Lock prüfen: bleibt erhalten, solange die Drohne gültig und im 30°-Bereich ist
+		if is_instance_valid(locked_target):
+			if not _is_target_still_valid_in_cone(locked_target, aim_origin, plane_normal_forward):
+				locked_target = null
+				lock_progress = 0.0
 
-	is_aiming_at_drone = is_instance_valid(locked_target)
+		# 6. Neuen Lock aufbauen (falls noch keine Drohne gelockt ist oder eine andere anvisiert wird)
+		if detected_drone != null:
+			if detected_drone != locked_target:
+				if detected_drone != hovered_drone:
+					hovered_drone = detected_drone
+					lock_progress = 0.0
+				var step := delta / maxf(lock_on_time, 0.01)
+				lock_progress = minf(lock_progress + step, 1.0)
+				if lock_progress >= 1.0:
+					locked_target = hovered_drone
+					hovered_drone = null
+		else:
+			hovered_drone = null
+			# Nur unvollständigen Fortschritt abbauen; ein bereits abgeschlossener Lock (locked_target) bleibt bestehen!
+			if not is_instance_valid(locked_target):
+				lock_progress = maxf(lock_progress - lock_decay_rate * delta, 0.0)
+
+	is_aiming_at_drone = lock_enabled and is_instance_valid(locked_target)
 	if is_aiming_at_drone:
 		lock_progress = 1.0
 
