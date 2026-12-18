@@ -17,6 +17,7 @@ var weapon_slot_panels: Array[PanelContainer] = []
 @export var throttle_zero_snap: float = 0.04 ## Einrast-Schwelle um 0.0 für sauberes Anhalten
 @export var acceleration: float = 4.0 ## Trägheit, mit der der Mech der Soll-Geschwindigkeit folgt
 @export var turn_speed: float = 2.2 ## Drehgeschwindigkeit der Beine (rad/s)
+@export var invert_turn_in_reverse: bool = true ## Kehrt im Rückwärtsgang (Schub < 0) die Lenkung (A/D) um
 
 @export_group("Gyro-Torso & Ziel-Kreisscheibe")
 @export var torso_turn_speed: float = 1.8 ## Drehgeschwindigkeit des Oberkörpers mit Q/E (rad/s)
@@ -461,6 +462,9 @@ func _physics_process(delta: float) -> void:
 		turn_input += 1.0
 	if Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right"):
 		turn_input -= 1.0
+
+	if invert_turn_in_reverse and throttle < -0.01:
+		turn_input = -turn_input
 
 	var torso_input := 0.0
 	if Input.is_key_pressed(KEY_Q):
