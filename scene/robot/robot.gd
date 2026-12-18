@@ -22,9 +22,10 @@ var weapon_slot_panels: Array[PanelContainer] = []
 @export_group("HOTAS Steuerung")
 @export var use_hotas_absolute_throttle: bool = true ## True = Physischer Schubhebel bestimmt direkt die Geschwindigkeit (Mitte = Stopp, Vorne = Vorwärts, Hinten = Rückwärts)
 @export var hotas_throttle_center_deadzone: float = 0.08 ## Nullpunkt-Totzone in der Mitte des Schubhebels für sicheres Stehenbleiben
-@export var hotas_deadzone: float = 0.08 ## Totzone für Stick und Ruderwippe
-@export var hotas_aim_sensitivity: float = 2.0 ## Empfindlichkeit des Sticks auf der Ziel-Kreisscheibe (bei relativem Zielen)
-@export var hotas_stick_aims_directly: bool = true ## True = Stick-Position entspricht direkt der Fadenkreuz-Position, False = Stick schiebt relativ
+@export var hotas_deadzone: float = 0.14 ## Totzone für Stick und Ruderwippe
+@export var hotas_aim_speed: float = 0.65 ## Gleichmäßige Gleitgeschwindigkeit des Fadenkreuzes bei Stick-Bewegung
+@export var hotas_aim_smoothing: float = 8.0 ## Sanftes Anlaufen und Abbremsen der Fadenkreuz-Bewegung
+@export var hotas_aim_auto_center: bool = false ## True = Fadenkreuz gleitet beim Loslassen zurück zur Mitte, False = bleibt an Zielposition stehen
 
 @export_group("Gyro-Torso & Ziel-Kreisscheibe")
 @export var torso_turn_speed: float = 1.8 ## Drehgeschwindigkeit des Oberkörpers mit Q/E (rad/s)
@@ -102,6 +103,7 @@ var is_centering_torso: bool = false
 # HOTAS Status-Flags für nahtlosen Parallel-Betrieb mit Maus & Tastatur
 var is_using_hotas_aim: bool = false
 var is_using_hotas_throttle: bool = false
+var hotas_aim_velocity: Vector2 = Vector2.ZERO
 
 # Normierte 2D-Koordinate innerhalb der Einheits-Kreisscheibe (Länge <= 1.0):
 var aim_disc_pos: Vector2 = Vector2.ZERO
@@ -415,6 +417,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 1. Mausbewegung (übernimmt sofort die Ziel-Kreisscheibe vom HOTAS-Stick)
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		is_using_hotas_aim = false
+		hotas_aim_velocity = Vector2.ZERO
 		if current_weapon_mode == WeaponMode.AUTOCANNON:
 			aim_disc_pos.y -= event.relative.y * mouse_aim_sensitivity
 			_clamp_autocannon_aim()
@@ -553,33 +556,45 @@ func _physics_process(delta: float) -> void:
 			aim_disc_pos = Vector2.ZERO
 			is_centering_torso = false
 
-	# --- 4. ZIEL-KREISSCHEIBE (HOTAS-Stick & Maus parallel) ---
+	# --- 4. ZIEL-KREISSCHEIBE (HOTAS-Stick binär/sanft & Maus parallel) ---
 	if InputMap.has_action("aim_up") and InputMap.has_action("aim_down"):
-		var stick_y := Input.get_axis("aim_down", "aim_up")
-		var stick_x := Input.get_axis("aim_left", "aim_right") if (InputMap.has_action("aim_left") and InputMap.has_action("aim_right")) else 0.0
-		var stick_vec := Vector2(stick_x, stick_y)
+		var raw_y := Input.get_axis("aim_down", "aim_up")
+		var raw_x := Input.get_axis("aim_left", "aim_right") if (InputMap.has_action("aim_left") and InputMap.has_action("aim_right")) else 0.0
 
-		if stick_vec.length() > hotas_deadzone:
+		# Nur den Zustand auswerten (Bewegung in Richtung ja/nein), unabhängig vom Auslenkungsbetrag
+		var dir_x := 0.0
+		if absf(raw_x) > hotas_deadzone:
+			dir_x = signf(raw_x)
+
+		var dir_y := 0.0
+		if absf(raw_y) > hotas_deadzone:
+			dir_y = signf(raw_y)
+
+		var target_dir := Vector2(dir_x, dir_y)
+		if target_dir.length_squared() > 1.0:
+			target_dir = target_dir.normalized()
+
+		if target_dir != Vector2.ZERO:
 			is_using_hotas_aim = true
+			is_centering_torso = false
 			time_since_mouse_move = 0.0
-			if hotas_stick_aims_directly:
-				if current_weapon_mode == WeaponMode.AUTOCANNON:
-					aim_disc_pos.y = stick_vec.y
-					_clamp_autocannon_aim()
-				else:
-					aim_disc_pos = stick_vec.limit_length(1.0)
+
+		# Sanftes Beschleunigen und Abbremsen auf konstante Gleitgeschwindigkeit
+		var desired_vel := target_dir * hotas_aim_speed
+		hotas_aim_velocity = hotas_aim_velocity.lerp(desired_vel, clampf(hotas_aim_smoothing * delta, 0.0, 1.0))
+
+		if hotas_aim_velocity.length_squared() > 0.00001:
+			if current_weapon_mode == WeaponMode.AUTOCANNON:
+				aim_disc_pos.y += hotas_aim_velocity.y * delta
+				_clamp_autocannon_aim()
 			else:
-				if current_weapon_mode == WeaponMode.AUTOCANNON:
-					aim_disc_pos.y += stick_vec.y * hotas_aim_sensitivity * delta
-					_clamp_autocannon_aim()
-				else:
-					aim_disc_pos = (aim_disc_pos + stick_vec * hotas_aim_sensitivity * delta).limit_length(1.0)
-		elif is_using_hotas_aim and hotas_stick_aims_directly:
-			aim_disc_pos = Vector2.ZERO
-			is_using_hotas_aim = false
+				aim_disc_pos = (aim_disc_pos + hotas_aim_velocity * delta).limit_length(1.0)
+		elif target_dir == Vector2.ZERO:
+			hotas_aim_velocity = Vector2.ZERO
 
 	time_since_mouse_move += delta
-	if not is_using_hotas_aim and current_weapon_mode == WeaponMode.MISSILES and aim_return_speed > 0.0 and time_since_mouse_move >= aim_return_delay and aim_disc_pos.length_squared() > 0.0:
+	var allow_auto_return := (not is_using_hotas_aim) or hotas_aim_auto_center
+	if allow_auto_return and current_weapon_mode == WeaponMode.MISSILES and aim_return_speed > 0.0 and time_since_mouse_move >= aim_return_delay and aim_disc_pos.length_squared() > 0.0:
 		aim_disc_pos = aim_disc_pos.lerp(Vector2.ZERO, aim_return_speed * delta)
 		if aim_disc_pos.length() < 0.002:
 			aim_disc_pos = Vector2.ZERO
@@ -828,14 +843,7 @@ func _fire_autocannon_round() -> void:
 		var bone_global := skeleton.global_transform * skeleton.get_bone_global_pose(bone_idx)
 		var arm_dir := (-bone_global.basis.y).normalized()
 		spawn_pos = bone_global.origin + arm_dir * forearm_muzzle_offset
-		if current_target_world_pos != Vector3.ZERO:
-			var to_target := current_target_world_pos - spawn_pos
-			if to_target.length_squared() > 0.01:
-				shoot_dir = to_target.normalized()
-			else:
-				shoot_dir = arm_dir
-		else:
-			shoot_dir = arm_dir
+		shoot_dir = arm_dir
 
 	if autocannon_spread_deg > 0.0:
 		var spread_rad := deg_to_rad(autocannon_spread_deg)

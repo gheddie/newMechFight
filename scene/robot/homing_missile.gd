@@ -14,6 +14,7 @@ var time_alive: float = 0.0
 var velocity: Vector3 = Vector3.ZERO
 var _last_target_pos: Vector3 = Vector3.ZERO
 var _has_last_pos: bool = false
+var _smoke_trail: CPUParticles3D = null
 
 func setup(p_target: Node3D, p_shooter_rid: RID, p_damage: float, p_speed: float, p_turn_rate: float, initial_dir: Vector3) -> void:
 	target = p_target
@@ -60,10 +61,62 @@ func _build_visuals() -> void:
 	thruster.material_override = flame_mat
 	add_child(thruster)
 
+	_setup_smoke_trail()
+
+func _setup_smoke_trail() -> void:
+	_smoke_trail = CPUParticles3D.new()
+	_smoke_trail.name = "SmokeTrail"
+	_smoke_trail.position = Vector3(0.0, 0.0, 0.22)
+	_smoke_trail.amount = 75
+	_smoke_trail.lifetime = 1.15
+	_smoke_trail.local_coords = false
+	_smoke_trail.emitting = true
+	_smoke_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# Leichte Ausstoß-Geschwindigkeit nach hinten + dezente Verwirbelung
+	_smoke_trail.direction = Vector3(0.0, 0.0, 1.0)
+	_smoke_trail.spread = 18.0
+	_smoke_trail.initial_velocity_min = 0.6
+	_smoke_trail.initial_velocity_max = 1.4
+	_smoke_trail.gravity = Vector3(0.0, 0.35, 0.0) # Rauch steigt ganz leicht auf
+	_smoke_trail.damping_min = 1.2
+	_smoke_trail.damping_max = 2.0
+
+	# Rauchwolken dehnen sich auf und lösen sich sanft auf
+	var scale_curve := Curve.new()
+	scale_curve.add_point(Vector2(0.0, 0.35))
+	scale_curve.add_point(Vector2(0.35, 0.85))
+	scale_curve.add_point(Vector2(1.0, 1.45))
+	_smoke_trail.scale_amount_min = 0.18
+	_smoke_trail.scale_amount_max = 0.28
+	_smoke_trail.scale_amount_curve = scale_curve
+
+	var color_ramp := Gradient.new()
+	color_ramp.set_color(0, Color(1.0, 0.82, 0.55, 0.85))   # Warmes Mündungsglühen direkt hinter der Düse
+	color_ramp.add_point(0.15, Color(0.82, 0.84, 0.86, 0.62)) # Dichter hellgrauer Rauch
+	color_ramp.set_color(color_ramp.get_point_count() - 1, Color(0.75, 0.78, 0.82, 0.0)) # Transparentes Ausblenden
+	_smoke_trail.color_ramp = color_ramp
+
+	var smoke_mesh := SphereMesh.new()
+	smoke_mesh.radius = 0.35
+	smoke_mesh.height = 0.7
+	smoke_mesh.radial_segments = 8
+	smoke_mesh.rings = 4
+
+	var smoke_mat := StandardMaterial3D.new()
+	smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	smoke_mat.vertex_color_use_as_albedo = true
+	smoke_mat.roughness = 1.0
+	smoke_mesh.material = smoke_mat
+
+	_smoke_trail.mesh = smoke_mesh
+	add_child(_smoke_trail)
+
 func _physics_process(delta: float) -> void:
 	time_alive += delta
 	if time_alive >= max_lifetime:
-		queue_free()
+		_cleanup_and_free()
 		return
 
 	var target_valid := is_instance_valid(target) and target.is_inside_tree() and target.visible
@@ -139,6 +192,22 @@ func _on_impact(collider: Object) -> void:
 	var drone := _find_drone(collider)
 	if drone and drone.has_method("take_damage"):
 		drone.take_damage(damage)
+	_cleanup_and_free()
+
+func _cleanup_and_free() -> void:
+	# Rauchspur vor dem Löschen der Rakete abkoppeln, damit sie noch realistisch ausklingt
+	if is_instance_valid(_smoke_trail) and get_parent():
+		var trail := _smoke_trail
+		_smoke_trail = null
+		var trail_pos := trail.global_position
+		remove_child(trail)
+		get_parent().add_child(trail)
+		trail.global_position = trail_pos
+		trail.emitting = false
+		get_tree().create_timer(trail.lifetime + 0.1).timeout.connect(func():
+			if is_instance_valid(trail):
+				trail.queue_free()
+		)
 	queue_free()
 
 func _find_drone(obj: Object) -> Node:
