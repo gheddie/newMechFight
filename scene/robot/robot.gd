@@ -499,7 +499,15 @@ func _try_fire_missiles() -> void:
 	if require_lock_to_fire and not is_instance_valid(locked_target):
 		return
 
-	_fire_missile_salvo(locked_target)
+	var target_to_fire_at := locked_target
+	
+	# Lock nach dem Abschuss sofort aufheben, sodass neu aufgeschaltet werden muss
+	locked_target = null
+	hovered_drone = null
+	lock_progress = 0.0
+	is_aiming_at_drone = false
+
+	_fire_missile_salvo(target_to_fire_at)
 
 func _fire_missile_salvo(target_node: Node3D) -> void:
 	is_firing_salvo = true
