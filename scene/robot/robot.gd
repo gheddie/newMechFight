@@ -36,6 +36,11 @@ var weapon_slot_panels: Array[PanelContainer] = []
 @export var missile_turn_rate: float = 6.5 ## Wendigkeit der Raketen
 @export var require_lock_to_fire: bool = true ## Feuert nur bei abgeschlossenem roten Lock-On
 
+@export_group("Schnellfeuerkanone (Unterarme)")
+@export var forearm_aim_blend_speed: float = 12.0 ## Wie weich die Unterarme auf das Ziel einschwenken und zurückkehren
+@export_range(0.0, 85.0, 1.0) var forearm_max_up_angle_deg: float = 30.0 ## Maximaler Aufwärts-Winkel der Unterarme über die Horizontale (in Grad)
+@export_range(0.0, 85.0, 1.0) var forearm_max_down_angle_deg: float = 30.0 ## Maximaler Abwärts-Winkel der Unterarme unter die Horizontale (in Grad)
+
 @export_group("Animations-Kalibrierung")
 @export_range(0.2, 5.0, 0.05) var stride_length: float = 1.6
 @export var turn_anim_speed: float = 1.2 ## Basis-Geschwindigkeit der Turn-Animation beim Drehen auf der Stelle
@@ -58,6 +63,10 @@ var anim_player: AnimationPlayer
 var anim_tree: AnimationTree
 var skeleton: Skeleton3D
 var spine_bone_idx: int = -1
+var forearm_l_bone_idx: int = -1
+var forearm_r_bone_idx: int = -1
+var forearm_aim_weight: float = 0.0
+var current_target_world_pos: Vector3 = Vector3.ZERO
 var hud: CanvasLayer
 
 var idle_anim_name: String = ""
@@ -96,13 +105,17 @@ func _ready() -> void:
 	hud.name = "MechHUD"
 	add_child(hud)
 	
-	# 1. Skeleton und Spine-Bone für den Gyro-Torso finden
+	# 1. Skeleton sowie Spine- und Unterarm-Bones finden
 	var skeletons := mech_model.find_children("*", "Skeleton3D", true, false)
 	if skeletons.size() > 0:
 		skeleton = skeletons[0]
 		spine_bone_idx = skeleton.find_bone("Spine")
 		if spine_bone_idx == -1:
 			push_warning("Knochen 'Spine' nicht im Skeleton3D gefunden!")
+		forearm_l_bone_idx = skeleton.find_bone("Forearm.L")
+		forearm_r_bone_idx = skeleton.find_bone("Forearm.R")
+		if forearm_l_bone_idx == -1 or forearm_r_bone_idx == -1:
+			push_warning("Unterarm-Knochen 'Forearm.L' oder 'Forearm.R' nicht im Skeleton3D gefunden!")
 	
 	# 2. AnimationPlayer finden und AnimationTree aufbauen
 	var players := mech_model.find_children("*", "AnimationPlayer", true, false)
@@ -182,8 +195,19 @@ func _cycle_weapon_mode(step: int) -> void:
 		is_aiming_at_drone = false
 		# Horizontale Abweichung auf der Kreisscheibe zurücksetzen, da hier nur vertikal gezielt wird
 		aim_disc_pos.x = 0.0
+		_clamp_autocannon_aim()
 
 	_update_weapon_mode_ui()
+
+func _clamp_autocannon_aim() -> void:
+	var tan_cone := tan(deg_to_rad(cone_half_angle_deg))
+	if tan_cone <= 0.0001:
+		aim_disc_pos.y = 0.0
+		return
+	var max_y := clampf(tan(deg_to_rad(forearm_max_up_angle_deg)) / tan_cone, 0.0, 1.0)
+	var min_y := -clampf(tan(deg_to_rad(forearm_max_down_angle_deg)) / tan_cone, 0.0, 1.0)
+	aim_disc_pos.x = 0.0
+	aim_disc_pos.y = clampf(aim_disc_pos.y, min_y, max_y)
 
 func _update_weapon_mode_ui() -> void:
 	for i in range(weapon_slot_panels.size()):
@@ -333,14 +357,14 @@ func _setup_animation_tree() -> void:
 		anim_tree.set("parameters/TurnBlend/blend_amount", 0.0)
 	anim_tree.set("parameters/SpeedScale/scale", 1.0)
 	
-	anim_tree.mixer_applied.connect(_apply_torso_rotation)
+	anim_tree.mixer_applied.connect(_apply_bone_overrides)
 	anim_tree.active = true
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if current_weapon_mode == WeaponMode.AUTOCANNON:
-			aim_disc_pos.x = 0.0
-			aim_disc_pos.y = clampf(aim_disc_pos.y - event.relative.y * mouse_aim_sensitivity, -1.0, 1.0)
+			aim_disc_pos.y -= event.relative.y * mouse_aim_sensitivity
+			_clamp_autocannon_aim()
 		else:
 			aim_disc_pos.x += event.relative.x * mouse_aim_sensitivity
 			aim_disc_pos.y -= event.relative.y * mouse_aim_sensitivity
@@ -405,10 +429,14 @@ func _physics_process(delta: float) -> void:
 			is_centering_torso = false
 
 	time_since_mouse_move += delta
-	if aim_return_speed > 0.0 and time_since_mouse_move >= aim_return_delay and aim_disc_pos.length_squared() > 0.0:
+	if current_weapon_mode == WeaponMode.MISSILES and aim_return_speed > 0.0 and time_since_mouse_move >= aim_return_delay and aim_disc_pos.length_squared() > 0.0:
 		aim_disc_pos = aim_disc_pos.lerp(Vector2.ZERO, aim_return_speed * delta)
 		if aim_disc_pos.length() < 0.002:
 			aim_disc_pos = Vector2.ZERO
+
+	# Blend-Gewicht (0..1) für die direkte Ziel-Ausrichtung der Unterarme im Schnellfeuer-Modus
+	var target_aim_weight := 1.0 if current_weapon_mode == WeaponMode.AUTOCANNON else 0.0
+	forearm_aim_weight = move_toward(forearm_aim_weight, target_aim_weight, forearm_aim_blend_speed * delta)
 
 	if abs(turn_input) > 0.01:
 		rotate_y(turn_input * turn_speed * delta)
@@ -553,6 +581,8 @@ func _update_hud_telemetry(delta: float) -> void:
 			if detected_drone != null and not hit:
 				target_world_pos = detected_drone.global_position
 				aim_dist = aim_origin.distance_to(target_world_pos)
+
+		current_target_world_pos = target_world_pos
 
 		if not camera.is_position_behind(target_world_pos):
 			aim_screen_pos = camera.unproject_position(target_world_pos)
@@ -702,8 +732,56 @@ func _update_animation_tree(delta: float, turn_input: float) -> void:
 	else:
 		anim_tree.set("parameters/SpeedScale/scale", 1.0)
 
-func _apply_torso_rotation() -> void:
-	if skeleton and spine_bone_idx != -1:
+func _apply_bone_overrides() -> void:
+	if not skeleton:
+		return
+
+	if spine_bone_idx != -1:
 		var anim_rot := skeleton.get_bone_pose_rotation(spine_bone_idx)
 		var twist_rot := Quaternion(Vector3.UP, torso_yaw)
 		skeleton.set_bone_pose_rotation(spine_bone_idx, twist_rot * anim_rot)
+
+	if forearm_aim_weight > 0.001 and current_target_world_pos != Vector3.ZERO:
+		_aim_forearm_bone_at_target(forearm_l_bone_idx, current_target_world_pos, forearm_aim_weight)
+		_aim_forearm_bone_at_target(forearm_r_bone_idx, current_target_world_pos, forearm_aim_weight)
+
+func _aim_forearm_bone_at_target(bone_idx: int, world_target: Vector3, weight: float) -> void:
+	if bone_idx == -1:
+		return
+
+	var bone_global := skeleton.global_transform * skeleton.get_bone_global_pose(bone_idx)
+	var head_basis := global_transform.basis.rotated(Vector3.UP, torso_yaw)
+	var torso_forward := -head_basis.z
+	var torso_right := head_basis.x
+
+	# Neigungswinkel der Unterarme direkt vom Kegel-Fadenkreuz (aim_disc_pos.y) ableiten
+	# und exakt auf [-forearm_max_down_angle_deg, +forearm_max_up_angle_deg] begrenzen
+	var raw_pitch := atan(aim_disc_pos.y * tan(deg_to_rad(cone_half_angle_deg)))
+	var clamped_pitch := clampf(
+		raw_pitch,
+		-deg_to_rad(forearm_max_down_angle_deg),
+		deg_to_rad(forearm_max_up_angle_deg)
+	)
+
+	# Horizontale Konvergenz auf das Ziel beibehalten, vertikale Neigung strikt aus clamped_pitch
+	var to_target := world_target - bone_global.origin
+	var horiz_to_target := Vector3(to_target.x, 0.0, to_target.z)
+	var horiz_dir := torso_forward
+	if horiz_to_target.length_squared() > 0.0001 and horiz_to_target.dot(torso_forward) > 0.0:
+		horiz_dir = horiz_to_target.normalized()
+
+	var desired_dir := (horiz_dir * cos(clamped_pitch) + Vector3.UP * sin(clamped_pitch)).normalized()
+
+	# Lokale -Y Achse des Unterarms im Blender-Rig zeigt entlang des Unterarms zur Mündung
+	var current_arm_dir := (-bone_global.basis.y).normalized()
+	var rot_delta := Quaternion(current_arm_dir, desired_dir)
+	var desired_basis := (Basis(rot_delta) * bone_global.basis).orthonormalized()
+
+	var parent_idx := skeleton.get_bone_parent(bone_idx)
+	var parent_global_basis := skeleton.global_transform.basis
+	if parent_idx != -1:
+		parent_global_basis = (skeleton.global_transform * skeleton.get_bone_global_pose(parent_idx)).basis
+
+	var desired_local_rot := (parent_global_basis.inverse() * desired_basis).get_rotation_quaternion()
+	var anim_local_rot := skeleton.get_bone_pose_rotation(bone_idx)
+	skeleton.set_bone_pose_rotation(bone_idx, anim_local_rot.slerp(desired_local_rot, weight))
