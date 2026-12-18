@@ -42,6 +42,44 @@ shadow_enabled = true
 
 [node name="Robot" parent="." unique_id=912416396 instance=ExtResource("2_robot")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+max_speed = null
+max_reverse_ratio = null
+throttle_rate = null
+throttle_zero_snap = null
+acceleration = null
+turn_speed = null
+torso_turn_speed = null
+torso_center_speed = null
+max_torso_angle_deg = null
+aim_range = null
+head_height = null
+cone_half_angle_deg = null
+mouse_aim_sensitivity = null
+aim_return_delay = null
+aim_return_speed = null
+lock_on_time = null
+lock_decay_rate = null
+keep_lock_in_cone = null
+show_aim_cone = null
+missile_salvo_count = null
+missile_salvo_interval = null
+missile_cooldown = null
+missile_damage = null
+missile_speed = null
+missile_turn_rate = null
+require_lock_to_fire = null
+forearm_aim_blend_speed = null
+forearm_max_up_angle_deg = null
+forearm_max_down_angle_deg = null
+autocannon_fire_rate = null
+autocannon_damage = null
+autocannon_projectile_speed = null
+autocannon_spread_deg = null
+forearm_muzzle_offset = null
+stride_length = null
+turn_anim_speed = null
+blend_smoothness = null
+camera_default_pitch_deg = null
 
 [node name="TargetDrone" parent="." unique_id=1160869241 instance=ExtResource("3_duy3v")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.9495642, 0, 10.432556)

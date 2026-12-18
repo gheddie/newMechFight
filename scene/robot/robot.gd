@@ -8,8 +8,11 @@ var weapon_slot_panels: Array[PanelContainer] = []
 # -------------------
 
 @export_group("Bewegung")
-@export var max_speed: float = 2.0 ## Maximale Laufgeschwindigkeit (m/s)
-@export var acceleration: float = 8.0 ## Beschleunigung beim Anlaufen
+@export var max_speed: float = 2.0 ## Maximale Vorwärtsgeschwindigkeit (m/s)
+@export var max_reverse_ratio: float = 0.6 ## Maximale Rückwärtsgeschwindigkeit als Anteil von max_speed (0.6 = 60 %)
+@export var throttle_rate: float = 0.85 ## Wie schnell sich der Schubregler mit W/S verstellt (pro Sekunde)
+@export var throttle_zero_snap: float = 0.04 ## Einrast-Schwelle um 0.0 für sauberes Anhalten
+@export var acceleration: float = 4.0 ## Trägheit, mit der der Mech der Soll-Geschwindigkeit folgt
 @export var turn_speed: float = 2.2 ## Drehgeschwindigkeit der Beine (rad/s)
 
 @export_group("Gyro-Torso & Ziel-Kreisscheibe")
@@ -48,6 +51,7 @@ var weapon_slot_panels: Array[PanelContainer] = []
 
 @export_group("Animations-Kalibrierung")
 @export_range(0.2, 5.0, 0.05) var stride_length: float = 1.6
+@export_range(0.05, 0.5, 0.05) var min_walk_blend: float = 0.15 ## Ab diesem Geschwindigkeitsanteil volle Schrittlänge nutzen, darunter ins Idle blenden
 @export var turn_anim_speed: float = 1.2 ## Basis-Geschwindigkeit der Turn-Animation beim Drehen auf der Stelle
 @export var blend_smoothness: float = 10.0 ## Weichheit des Übergangs zwischen Stehen, Drehen & Laufen
 
@@ -78,6 +82,7 @@ var idle_anim_name: String = ""
 var run_anim_name: String = ""
 var turn_anim_name: String = ""
 
+var throttle: float = 0.0 # Aktuelle Schubregler-Stellung (-max_reverse_ratio bis +1.0)
 var current_move_blend: float = 0.0
 var current_turn_blend: float = 0.0
 var torso_yaw: float = 0.0
@@ -413,9 +418,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
-		if abs(torso_yaw) > 0.001 or aim_disc_pos.length_squared() > 0.0001:
-			is_centering_torso = true
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_SPACE:
+			if abs(torso_yaw) > 0.001 or aim_disc_pos.length_squared() > 0.0001:
+				is_centering_torso = true
+		elif event.keycode == KEY_X:
+			throttle = 0.0
 
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -429,11 +437,19 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 
-	var forward_input := 0.0
+	var throttle_input := 0.0
 	if Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"):
-		forward_input += 1.0
+		throttle_input += 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down"):
-		forward_input -= 1.0
+		throttle_input -= 1.0
+
+	if absf(throttle_input) > 0.01:
+		var prev_throttle := throttle
+		throttle = clampf(throttle + throttle_input * throttle_rate * delta, -max_reverse_ratio, 1.0)
+		# Beim Durchqueren von 0.0 kurz einrasten, falls man nur anhalten wollte
+		if (prev_throttle > 0.0 and throttle < 0.0) or (prev_throttle < 0.0 and throttle > 0.0):
+			if absf(throttle) < throttle_zero_snap:
+				throttle = 0.0
 
 	var turn_input := 0.0
 	if Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left"):
@@ -472,7 +488,8 @@ func _physics_process(delta: float) -> void:
 	if abs(turn_input) > 0.01:
 		rotate_y(turn_input * turn_speed * delta)
 
-	var target_velocity := -transform.basis.z * (forward_input * max_speed)
+	var desired_speed := throttle * max_speed
+	var target_velocity := -transform.basis.z * desired_speed
 	velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
 	velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
 
@@ -860,27 +877,36 @@ func _update_animation_tree(delta: float, turn_input: float) -> void:
 	var forward_dir := -transform.basis.z
 	var signed_speed := velocity.dot(forward_dir)
 	var horizontal_speed := absf(signed_speed)
-	
-	var target_move_blend := clampf(signed_speed / max_speed, -1.0, 1.0)
-	current_move_blend = lerpf(current_move_blend, target_move_blend, blend_smoothness * delta)
-	if abs(current_move_blend) < 0.005 and abs(target_move_blend) == 0.0:
+	var speed_fraction := clampf(horizontal_speed / max_speed, 0.0, 1.0)
+	var move_sign := signf(signed_speed)
+
+	# 1. BlendSpace1D: Bereits ab min_walk_blend auf +/-1.0 gehen, damit die volle Schrittweite aktiv ist
+	var raw_blend := 0.0
+	if speed_fraction > 0.005:
+		raw_blend = move_sign * clampf(speed_fraction / min_walk_blend, 0.0, 1.0)
+
+	current_move_blend = lerpf(current_move_blend, raw_blend, blend_smoothness * delta)
+	if absf(current_move_blend) < 0.005 and raw_blend == 0.0:
 		current_move_blend = 0.0
 
 	anim_tree.set("parameters/Locomotion/blend_position", current_move_blend)
 
-	var is_turning_in_place := absf(turn_input) > 0.01 and horizontal_speed < 0.25
+	# 2. Drehen auf der Stelle
+	var is_turning_in_place := absf(turn_input) > 0.01 and horizontal_speed < 0.15
 	var target_turn_blend := 1.0 if is_turning_in_place else 0.0
 	current_turn_blend = lerpf(current_turn_blend, target_turn_blend, blend_smoothness * delta)
-	if abs(current_turn_blend) < 0.005 and target_turn_blend == 0.0:
+	if absf(current_turn_blend) < 0.005 and target_turn_blend == 0.0:
 		current_turn_blend = 0.0
 
 	if turn_anim_name != "":
 		anim_tree.set("parameters/TurnBlend/blend_amount", current_turn_blend)
 
-	if horizontal_speed > 0.05:
+	# 3. SpeedScale exakt an Bodengeschwindigkeit + aktiven Blend anpassen (verhindert Foot Sliding)
+	if horizontal_speed > 0.02:
 		var base_anim_speed := stride_length / RUN_LOOP_DURATION
-		var speed_ratio := horizontal_speed / base_anim_speed
-		anim_tree.set("parameters/SpeedScale/scale", maxf(speed_ratio, 0.35))
+		var effective_blend := maxf(absf(current_move_blend), min_walk_blend)
+		var synced_scale := (horizontal_speed / base_anim_speed) / effective_blend
+		anim_tree.set("parameters/SpeedScale/scale", clampf(synced_scale, 0.1, 3.0))
 	elif current_turn_blend > 0.1:
 		anim_tree.set("parameters/SpeedScale/scale", turn_anim_speed)
 	else:
