@@ -1,10 +1,10 @@
 extends CharacterBody3D
 
-const MechHudScript = preload("res://scene/robot/mech_hud.gd")
-const MechInputScript = preload("res://scene/robot/mech_input.gd")
-const MechTargetingScript = preload("res://scene/robot/mech_targeting.gd")
-const MechWeaponsScript = preload("res://scene/robot/mech_weapons.gd")
-const MechAnimatorScript = preload("res://scene/robot/mech_animator.gd")
+const MechHudScript = preload("res://scene/robot/script/mech_hud.gd")
+const MechInputScript = preload("res://scene/robot/script/mech_input.gd")
+const MechTargetingScript = preload("res://scene/robot/script/mech_targeting.gd")
+const MechWeaponsScript = preload("res://scene/robot/script/mech_weapons.gd")
+const MechAnimatorScript = preload("res://scene/robot/script/mech_animator.gd")
 
 @export_group("Aussehen & Details")
 @export var use_mech_details: bool = true

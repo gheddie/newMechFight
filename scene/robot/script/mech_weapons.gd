@@ -3,7 +3,7 @@ extends Node
 
 enum WeaponMode { MISSILES, AUTOCANNON }
 
-const HomingMissileScript = preload("res://scene/robot/homing_missile.gd")
+const HomingMissileScript = preload("res://scene/robot/script/homing_missile.gd")
 
 @export_group("Zielsuchende Raketen (LRM)")
 @export var missile_salvo_count: int = 4

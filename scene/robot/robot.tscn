@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://dj3vpe0uy3nv5"]
 
 [ext_resource type="PackedScene" uid="uid://dxnl8xa7f3nyd" path="res://scene/robot/robot.gltf" id="1_xdia4"]
-[ext_resource type="Script" uid="uid://du30wshpfgnur" path="res://scene/robot/robot.gd" id="2_script"]
+[ext_resource type="Script" uid="uid://du30wshpfgnur" path="res://scene/robot/script/robot.gd" id="2_script"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mech"]
 radius = 0.45
