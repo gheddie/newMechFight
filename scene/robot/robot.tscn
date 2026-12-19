@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" uid="uid://dxnl8xa7f3nyd" path="res://scene/robot/robot.gltf" id="1_xdia4"]
 [ext_resource type="Script" uid="uid://du30wshpfgnur" path="res://scene/robot/script/robot.gd" id="2_script"]
+[ext_resource type="PackedScene" path="res://scene/robot/cockpit.tscn" id="3_cockpit"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mech"]
 radius = 0.45
@@ -26,3 +27,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
 spring_length = 2.5
 
 [node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D" unique_id=2070545247]
+
+[node name="Cockpit" parent="CameraPivot" instance=ExtResource("3_cockpit")]
+visible = false

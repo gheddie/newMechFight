@@ -24,10 +24,35 @@ const MechAnimatorScript = preload("res://scene/robot/script/mech_animator.gd")
 @export_group("Kamera")
 @export var camera_default_pitch_deg: float = -12.0
 
+@export_group("Cockpit-Schrittbewegung")
+@export var cockpit_step_frequency: float = 2.2
+@export var cockpit_bob_amplitude: float = 0.045
+@export var cockpit_sway_amplitude: float = 0.016
+@export var cockpit_roll_deg: float = 1.1
+@export var cockpit_bob_smoothing: float = 10.0
+
+@export_group("Cockpit-Rundumsicht (Coolie-Hat)")
+@export var cockpit_hat_up_button: JoyButton = JOY_BUTTON_DPAD_UP
+@export var cockpit_hat_down_button: JoyButton = JOY_BUTTON_DPAD_DOWN
+@export var cockpit_hat_left_button: JoyButton = JOY_BUTTON_DPAD_LEFT
+@export var cockpit_hat_right_button: JoyButton = JOY_BUTTON_DPAD_RIGHT
+@export var cockpit_look_yaw_deg: float = 75.0
+@export var cockpit_look_up_deg: float = 40.0
+@export var cockpit_look_down_deg: float = 30.0
+@export var cockpit_look_speed: float = 8.0
+@export var cockpit_look_return_speed: float = 6.0
+
+@export_group("Cockpit-Raketenversatz")
+@export var cockpit_missile_side_offset: float = 0.72
+@export var cockpit_missile_up_offset: float = 0.36
+@export var cockpit_missile_forward_offset: float = 0.65
+
 @onready var mech_model: Node3D = $Mech_v5
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
+@onready var cockpit: Node3D = $CameraPivot/Cockpit
+@onready var cockpit_camera: Camera3D = $CameraPivot/Cockpit/CockpitCamera
 
 var input_ctrl: MechInputScript
 var targeting: MechTargetingScript
@@ -37,10 +62,26 @@ var hud: CanvasLayer
 
 var torso_yaw: float = 0.0
 var is_centering_torso: bool = false
+var is_cockpit_view: bool = false
+var active_camera: Camera3D
+var base_camera_pivot_pos: Vector3
+var base_cockpit_camera_rot: Vector3
+var step_phase: float = 0.0
+var cockpit_bob_offset: Vector3 = Vector3.ZERO
+var cockpit_bob_roll: float = 0.0
+var cockpit_look_angles: Vector2 = Vector2.ZERO
+var cockpit_hat_vec: Vector2 = Vector2.ZERO
+var tracked_missiles: Dictionary = {}
+var missile_pod_side: float = 1.0
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	spring_arm.add_excluded_object(get_rid())
+	base_camera_pivot_pos = camera_pivot.position
+	base_cockpit_camera_rot = cockpit_camera.rotation
+
+	active_camera = camera
+	_apply_camera_mode()
 
 	hud = MechHudScript.new()
 	hud.name = "MechHUD"
@@ -71,6 +112,15 @@ func _ready() -> void:
 	animator.setup(self, mech_model, use_mech_details, _on_mixer_applied)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+		is_cockpit_view = not is_cockpit_view
+		_apply_camera_mode()
+		return
+
+	if event is InputEventJoypadButton and _is_coolie_hat_button(event.button_index):
+		get_viewport().set_input_as_handled()
+		return
+
 	var autocannon_mode := (weapons.current_mode == MechWeaponsScript.WeaponMode.AUTOCANNON)
 	input_ctrl.handle_unhandled_input(event, autocannon_mode, _clamp_autocannon_aim)
 
@@ -78,8 +128,20 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 
+	var raw_hat_vec := _read_coolie_hat()
+	var hat_active := not raw_hat_vec.is_zero_approx()
+	cockpit_hat_vec = raw_hat_vec if is_cockpit_view else Vector2.ZERO
+	var prev_aim_disc := input_ctrl.aim_disc_pos
+
 	var autocannon_mode := (weapons.current_mode == MechWeaponsScript.WeaponMode.AUTOCANNON)
-	input_ctrl.poll_axes(delta, autocannon_mode, _clamp_autocannon_aim, func(): is_centering_torso = false)
+	input_ctrl.poll_axes(delta, autocannon_mode, _clamp_autocannon_aim, func():
+		if not hat_active:
+			is_centering_torso = false
+	)
+
+	if hat_active:
+		input_ctrl.torso_input = 0.0
+		input_ctrl.aim_disc_pos = prev_aim_disc
 
 	_update_torso(delta)
 
@@ -91,17 +153,30 @@ func _physics_process(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, desired_velocity.z, acceleration * delta)
 	move_and_slide()
 
-	camera_pivot.rotation.y = torso_yaw
-	camera_pivot.rotation.x = clampf(deg_to_rad(camera_default_pitch_deg), deg_to_rad(-55.0), deg_to_rad(55.0))
-
 	var signed_speed := velocity.dot(-transform.basis.z)
+	_update_cockpit_step_bob(delta, signed_speed)
+	_update_cockpit_look(delta, cockpit_hat_vec)
+
+	camera_pivot.position = base_camera_pivot_pos + cockpit_bob_offset
+	camera_pivot.rotation.y = torso_yaw
+	var target_pitch := 0.0 if is_cockpit_view else deg_to_rad(camera_default_pitch_deg)
+	camera_pivot.rotation.x = clampf(target_pitch, deg_to_rad(-55.0), deg_to_rad(55.0))
+	camera_pivot.rotation.z = cockpit_bob_roll
+
 	animator.update_locomotion(delta, signed_speed, max_speed, input_ctrl.turn_input)
 
+	if targeting.locked_target != null and not is_instance_valid(targeting.locked_target):
+		targeting.clear_lock()
+
 	var lock_enabled := (weapons.current_mode == MechWeaponsScript.WeaponMode.MISSILES)
-	targeting.update_targeting(delta, self, camera, torso_yaw, input_ctrl.aim_disc_pos, lock_enabled)
+	targeting.update_targeting(delta, self, active_camera, torso_yaw, input_ctrl.aim_disc_pos, lock_enabled)
 	_push_hud_telemetry(signed_speed)
 
+	var nodes_before := _collect_scene_nodes()
 	weapons.tick(delta, self, targeting.aim_range)
+	_offset_new_cockpit_missiles(nodes_before)
+	_prune_tracked_missiles()
+
 	if input_ctrl.is_fire_held():
 		weapons.try_fire_autocannon(
 			self,
@@ -111,6 +186,128 @@ func _physics_process(delta: float) -> void:
 			torso_yaw,
 			targeting.head_height
 		)
+
+func _collect_scene_nodes() -> Dictionary:
+	var existing := {}
+	var root := get_tree().current_scene
+	if root:
+		for child in root.get_children():
+			existing[child.get_instance_id()] = true
+	for child in weapons.get_children():
+		existing[child.get_instance_id()] = true
+	return existing
+
+func _offset_new_cockpit_missiles(nodes_before: Dictionary) -> void:
+	var candidates: Array[Node] = []
+	var root := get_tree().current_scene
+	if root:
+		candidates.append_array(root.get_children())
+	candidates.append_array(weapons.get_children())
+
+	for node in candidates:
+		var id := node.get_instance_id()
+		if nodes_before.has(id) or tracked_missiles.has(id):
+			continue
+		if not (node is Node3D):
+			continue
+		var node_3d := node as Node3D
+		var is_missile := (
+			weapons.is_firing_salvo
+			or node_3d.name.to_lower().contains("missile")
+			or node_3d.name.to_lower().contains("rakete")
+		)
+		if not is_missile:
+			continue
+		tracked_missiles[id] = weakref(node_3d)
+		if is_cockpit_view:
+			var local_offset := Vector3(
+				missile_pod_side * cockpit_missile_side_offset,
+				cockpit_missile_up_offset,
+				-cockpit_missile_forward_offset
+			)
+			missile_pod_side *= -1.0
+			var torso_basis := Basis(Vector3.UP, rotation.y + torso_yaw)
+			node_3d.global_position = camera_pivot.global_position + torso_basis * local_offset
+
+func _prune_tracked_missiles() -> void:
+	var expired: Array = []
+	for id in tracked_missiles:
+		var ref: WeakRef = tracked_missiles[id]
+		if ref.get_ref() == null:
+			expired.append(id)
+	for id in expired:
+		tracked_missiles.erase(id)
+
+func _is_coolie_hat_button(button_index: JoyButton) -> bool:
+	return (
+		button_index == cockpit_hat_up_button
+		or button_index == cockpit_hat_down_button
+		or button_index == cockpit_hat_left_button
+		or button_index == cockpit_hat_right_button
+	)
+
+func _read_coolie_hat() -> Vector2:
+	var hat_vec := Vector2.ZERO
+	for device_id in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(device_id, cockpit_hat_left_button):
+			hat_vec.x -= 1.0
+		if Input.is_joy_button_pressed(device_id, cockpit_hat_right_button):
+			hat_vec.x += 1.0
+		if Input.is_joy_button_pressed(device_id, cockpit_hat_up_button):
+			hat_vec.y += 1.0
+		if Input.is_joy_button_pressed(device_id, cockpit_hat_down_button):
+			hat_vec.y -= 1.0
+		if not hat_vec.is_zero_approx():
+			break
+	if hat_vec.length_squared() > 1.0:
+		hat_vec = hat_vec.normalized()
+	return hat_vec
+
+func _update_cockpit_look(delta: float, hat_vec: Vector2) -> void:
+	var target_yaw := -hat_vec.x * deg_to_rad(cockpit_look_yaw_deg)
+	var max_pitch := deg_to_rad(cockpit_look_up_deg if hat_vec.y >= 0.0 else cockpit_look_down_deg)
+	var target_pitch := hat_vec.y * max_pitch
+	var target_angles := Vector2(target_pitch, target_yaw)
+
+	var speed := cockpit_look_speed if not hat_vec.is_zero_approx() else cockpit_look_return_speed
+	var blend := clampf(speed * delta, 0.0, 1.0)
+	cockpit_look_angles = cockpit_look_angles.lerp(target_angles, blend)
+
+	cockpit_camera.rotation = Vector3(
+		base_cockpit_camera_rot.x + cockpit_look_angles.x,
+		base_cockpit_camera_rot.y + cockpit_look_angles.y,
+		base_cockpit_camera_rot.z
+	)
+
+func _update_cockpit_step_bob(delta: float, signed_speed: float) -> void:
+	var speed_ratio := clampf(absf(signed_speed) / maxf(max_speed, 0.001), 0.0, 1.0)
+	var target_offset := Vector3.ZERO
+	var target_roll := 0.0
+
+	if is_cockpit_view and is_on_floor() and speed_ratio > 0.02:
+		step_phase = fmod(step_phase + delta * cockpit_step_frequency * lerpf(0.55, 1.0, speed_ratio) * TAU, TAU)
+		var step_dip := pow(absf(sin(step_phase * 0.5)), 1.6)
+		var vertical_bob := (0.5 - step_dip) * 2.0 * cockpit_bob_amplitude * speed_ratio
+		var lateral_sway := sin(step_phase * 0.5) * cockpit_sway_amplitude * speed_ratio
+		target_offset = Vector3(lateral_sway, vertical_bob, 0.0)
+		target_roll = -sin(step_phase * 0.5) * deg_to_rad(cockpit_roll_deg) * speed_ratio
+
+	var blend := clampf(cockpit_bob_smoothing * delta, 0.0, 1.0)
+	cockpit_bob_offset = cockpit_bob_offset.lerp(target_offset, blend)
+	cockpit_bob_roll = lerpf(cockpit_bob_roll, target_roll, blend)
+
+func _apply_camera_mode() -> void:
+	cockpit.visible = is_cockpit_view
+	mech_model.visible = not is_cockpit_view
+	camera.current = not is_cockpit_view
+	cockpit_camera.current = is_cockpit_view
+	active_camera = cockpit_camera if is_cockpit_view else camera
+	if not is_cockpit_view:
+		cockpit_bob_offset = Vector3.ZERO
+		cockpit_bob_roll = 0.0
+		cockpit_look_angles = Vector2.ZERO
+		cockpit_hat_vec = Vector2.ZERO
+		cockpit_camera.rotation = base_cockpit_camera_rot
 
 func _update_torso(delta: float) -> void:
 	if absf(input_ctrl.torso_input) > 0.01:
@@ -129,7 +326,15 @@ func _clamp_autocannon_aim() -> void:
 	input_ctrl.aim_disc_pos = weapons.clamp_autocannon_aim(input_ctrl.aim_disc_pos, targeting.cone_half_angle_deg)
 
 func _on_fire_pressed() -> void:
-	if weapons.try_fire_missiles(self, torso_yaw, targeting.head_height, targeting.locked_target):
+	var valid_target: Node3D = null
+	if is_instance_valid(targeting.locked_target):
+		valid_target = targeting.locked_target
+	else:
+		targeting.clear_lock()
+
+	var nodes_before := _collect_scene_nodes()
+	if weapons.try_fire_missiles(self, torso_yaw, targeting.head_height, valid_target):
+		_offset_new_cockpit_missiles(nodes_before)
 		targeting.clear_lock()
 
 func _on_cycle_weapon(step: int) -> void:

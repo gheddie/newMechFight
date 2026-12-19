@@ -1,0 +1,72 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Frame"]
+albedo_color = Color(0.11, 0.13, 0.15, 1)
+metallic = 0.65
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Mat_Dash"]
+albedo_color = Color(0.07, 0.08, 0.1, 1)
+metallic = 0.35
+roughness = 0.65
+
+[sub_resource type="StandardMaterial3D" id="Mat_Glow"]
+albedo_color = Color(0.1, 0.85, 0.65, 1)
+emission_enabled = true
+emission = Color(0.1, 0.85, 0.65, 1)
+emission_energy_multiplier = 1.4
+
+[sub_resource type="BoxMesh" id="Mesh_Dash"]
+material = SubResource("Mat_Dash")
+size = Vector3(1.1, 0.24, 0.38)
+
+[sub_resource type="BoxMesh" id="Mesh_Pillar"]
+material = SubResource("Mat_Frame")
+size = Vector3(0.07, 0.78, 0.07)
+
+[sub_resource type="BoxMesh" id="Mesh_TopBar"]
+material = SubResource("Mat_Frame")
+size = Vector3(1.16, 0.08, 0.1)
+
+[sub_resource type="BoxMesh" id="Mesh_SideConsole"]
+material = SubResource("Mat_Dash")
+size = Vector3(0.16, 0.2, 0.55)
+
+[sub_resource type="BoxMesh" id="Mesh_Screen"]
+material = SubResource("Mat_Glow")
+size = Vector3(0.28, 0.08, 0.01)
+
+[node name="Cockpit" type="Node3D"]
+
+[node name="CockpitCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0.05)
+fov = 78.0
+near = 0.05
+
+[node name="Dashboard" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.965926, 0.258819, 0, -0.258819, 0.965926, 0, -0.22, -0.52)
+mesh = SubResource("Mesh_Dash")
+
+[node name="StatusDisplay" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, -0.09, -0.44)
+mesh = SubResource("Mesh_Screen")
+
+[node name="PillarLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.984808, -0.173648, 0, 0.167731, 0.951251, 0.258819, -0.0449435, -0.254887, 0.965926, -0.48, 0.16, -0.5)
+mesh = SubResource("Mesh_Pillar")
+
+[node name="PillarRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.984808, 0.173648, 0, -0.167731, 0.951251, 0.258819, 0.0449435, -0.254887, 0.965926, 0.48, 0.16, -0.5)
+mesh = SubResource("Mesh_Pillar")
+
+[node name="TopBar" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, -0.4)
+mesh = SubResource("Mesh_TopBar")
+
+[node name="ConsoleLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.46, -0.24, -0.2)
+mesh = SubResource("Mesh_SideConsole")
+
+[node name="ConsoleRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.46, -0.24, -0.2)
+mesh = SubResource("Mesh_SideConsole")
