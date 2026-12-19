@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://dj3vpe0uy3nv5"]
+
+[ext_resource type="PackedScene" uid="uid://dxnl8xa7f3nyd" path="res://scene/robot/robot.gltf" id="1_xdia4"]
+[ext_resource type="Script" uid="uid://du30wshpfgnur" path="res://scene/robot/script/robot.gd" id="2_script"]
+[ext_resource type="PackedScene" path="res://scene/robot/cockpit.tscn" id="3_cockpit"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_mech"]
+radius = 0.45
+height = 1.6
+
+[node name="Robot" type="CharacterBody3D" unique_id=974499659]
+script = ExtResource("2_script")
+invert_turn_in_reverse = false
+max_torso_backward_pitch_deg = 10.0
+lock_on_time = 0.2
+
+[node name="Mech_v5" parent="." unique_id=874000204 instance=ExtResource("1_xdia4")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1122334455]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("CapsuleShape3D_mech")
+
+[node name="CameraPivot" type="Node3D" parent="." unique_id=-2061521730]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraPivot" unique_id=-950410619]
+spring_length = 2.5
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D" unique_id=2070545247]
+
+[node name="Cockpit" parent="CameraPivot" unique_id=228568133 instance=ExtResource("3_cockpit")]
+visible = false

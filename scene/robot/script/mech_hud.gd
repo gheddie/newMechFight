@@ -25,6 +25,7 @@ var target_distance: float = -1.0
 var target_locked: bool = false
 var lock_progress: float = 0.0
 var locked_target_screen_pos: Vector2 = Vector2(-1.0, -1.0)
+var locked_target_screen_positions: PackedVector2Array = PackedVector2Array()
 
 func _ready() -> void:
 	draw_control = Control.new()
@@ -44,6 +45,9 @@ func set_lock_progress(progress: float) -> void:
 
 func set_locked_target_screen_pos(pos: Vector2) -> void:
 	locked_target_screen_pos = pos
+
+func set_locked_target_screen_positions(positions: PackedVector2Array) -> void:
+	locked_target_screen_positions = positions
 
 func set_aim_cone_points(_points: PackedVector2Array) -> void:
 	pass
@@ -65,9 +69,12 @@ func _on_draw_hud() -> void:
 	var center := vp_size * 0.5
 	var font := ThemeDB.fallback_font
 
-	# Rotes Ziel-Dreieck um die gelockte Drohne zeichnen
-	if target_locked and locked_target_screen_pos.x >= 0.0:
-		_draw_locked_target_triangle(locked_target_screen_pos)
+	if target_locked:
+		for pos in locked_target_screen_positions:
+			if pos.x >= 0.0:
+				_draw_locked_target_triangle(pos, crosshair_color, 30.0, 2.2)
+		if locked_target_screen_pos.x >= 0.0:
+			_draw_locked_target_triangle(locked_target_screen_pos, crosshair_locked_color, 36.0, 3.2)
 
 	# Fadenkreuz auf die projizierte Zielposition vor dem Mech setzen (Fallback: leicht über Mitte)
 	var aim_pos := crosshair_screen_pos if crosshair_screen_pos.x >= 0.0 else (center + Vector2(0.0, -65.0))
@@ -76,8 +83,7 @@ func _on_draw_hud() -> void:
 	_draw_bottom_radar_arc(Vector2(center.x, vp_size.y - 42.0), font)
 	_draw_speed_bar(Vector2(center.x - compass_width * 0.5 - 45.0, center.y), font)
 
-func _draw_locked_target_triangle(target_pos: Vector2) -> void:
-	var radius := 30.0
+func _draw_locked_target_triangle(target_pos: Vector2, tri_color: Color, radius: float = 30.0, line_width: float = 2.2) -> void:
 	var p_top := target_pos + Vector2(0.0, -radius)
 	var p_bl := target_pos + Vector2(-radius * 0.866, radius * 0.5)
 	var p_br := target_pos + Vector2(radius * 0.866, radius * 0.5)
@@ -85,13 +91,13 @@ func _draw_locked_target_triangle(target_pos: Vector2) -> void:
 	# Dezente halbtransparente Füllung
 	draw_control.draw_colored_polygon(
 		PackedVector2Array([p_top, p_br, p_bl]),
-		Color(crosshair_locked_color.r, crosshair_locked_color.g, crosshair_locked_color.b, 0.14)
+		Color(tri_color.r, tri_color.g, tri_color.b, 0.14)
 	)
 
-	# Kontrastreicher roter Dreiecks-Rahmen
-	_draw_outlined_line(p_top, p_br, crosshair_locked_color, 2.2)
-	_draw_outlined_line(p_br, p_bl, crosshair_locked_color, 2.2)
-	_draw_outlined_line(p_bl, p_top, crosshair_locked_color, 2.2)
+	# Kontrastreicher Dreiecks-Rahmen
+	_draw_outlined_line(p_top, p_br, tri_color, line_width)
+	_draw_outlined_line(p_br, p_bl, tri_color, line_width)
+	_draw_outlined_line(p_bl, p_top, tri_color, line_width)
 
 func _draw_outlined_line(p1: Vector2, p2: Vector2, col: Color, width: float) -> void:
 	draw_control.draw_line(p1, p2, Color(0.02, 0.05, 0.07, 0.85), width + 2.0)

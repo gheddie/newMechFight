@@ -68,7 +68,8 @@ var hud: CanvasLayer
 var torso_yaw: float = 0.0
 var torso_pitch: float = 0.0
 var is_centering_torso: bool = false
-var torso_center_tween: Tween = null
+var _torso_center_tween: Tween = null
+var _last_rudder_step: int = 0
 var is_cockpit_view: bool = false
 var active_camera: Camera3D
 var base_camera_pivot_pos: Vector3
@@ -124,15 +125,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_apply_camera_mode()
 		return
 
-	if event is InputEventJoypadButton and event.pressed and event.button_index == cockpit_toggle_joy_button:
-		is_cockpit_view = not is_cockpit_view
-		_apply_camera_mode()
-		get_viewport().set_input_as_handled()
-		return
-
-	if event is InputEventJoypadButton and _is_coolie_hat_button(event.button_index):
-		get_viewport().set_input_as_handled()
-		return
+	if event is InputEventJoypadButton and event.pressed:
+		if event.button_index == cockpit_toggle_joy_button:
+			is_cockpit_view = not is_cockpit_view
+			_apply_camera_mode()
+			return
+		if _is_coolie_hat_button(event.button_index):
+			get_viewport().set_input_as_handled()
+			return
 
 	var autocannon_mode := (weapons.current_mode == MechWeaponsScript.WeaponMode.AUTOCANNON)
 	input_ctrl.handle_unhandled_input(event, autocannon_mode, _clamp_autocannon_aim)
@@ -184,6 +184,7 @@ func _physics_process(delta: float) -> void:
 
 	var lock_enabled := (weapons.current_mode == MechWeaponsScript.WeaponMode.MISSILES)
 	targeting.update_targeting(delta, self, active_camera, torso_yaw, Vector2.ZERO, lock_enabled, torso_pitch)
+	_handle_rudder_target_switch()
 	_push_hud_telemetry(signed_speed)
 
 	var nodes_before := _collect_scene_nodes()
@@ -200,6 +201,26 @@ func _physics_process(delta: float) -> void:
 			torso_yaw,
 			targeting.head_height
 		)
+
+func _handle_rudder_target_switch() -> void:
+	if weapons.current_mode != MechWeaponsScript.WeaponMode.MISSILES:
+		_last_rudder_step = 0
+		return
+	if not (InputMap.has_action("turn_left") and InputMap.has_action("turn_right")):
+		return
+
+	var rudder_axis := Input.get_axis("turn_left", "turn_right") # links = -1, rechts = +1
+	var step := 0
+	if rudder_axis >= 0.5:
+		step = 1
+	elif rudder_axis <= -0.5:
+		step = -1
+	elif absf(rudder_axis) > 0.25:
+		step = _last_rudder_step
+
+	if step != 0 and step != _last_rudder_step:
+		targeting.cycle_target(step, self, torso_yaw)
+	_last_rudder_step = step
 
 func _collect_scene_nodes() -> Dictionary:
 	var existing := {}
@@ -324,24 +345,22 @@ func _apply_camera_mode() -> void:
 		cockpit_camera.rotation = base_cockpit_camera_rot
 
 func _cancel_torso_center_tween() -> void:
-	if is_instance_valid(torso_center_tween):
-		torso_center_tween.kill()
-	torso_center_tween = null
+	if _torso_center_tween != null and _torso_center_tween.is_valid():
+		_torso_center_tween.kill()
+	_torso_center_tween = null
 	is_centering_torso = false
 
 func _update_torso(delta: float) -> void:
 	if is_centering_torso:
 		return
 
-	var has_yaw_input := absf(input_ctrl.torso_input) > 0.01
-	var has_pitch_input := absf(input_ctrl.torso_pitch_input) > 0.01
-	if has_yaw_input:
+	if absf(input_ctrl.torso_input) > 0.01:
 		var max_rad := deg_to_rad(max_torso_angle_deg)
 		torso_yaw = clampf(torso_yaw + input_ctrl.torso_input * torso_turn_speed * delta, -max_rad, max_rad)
-	if has_pitch_input:
-		var min_pitch_rad := -deg_to_rad(max_torso_forward_pitch_deg)
-		var max_pitch_rad := deg_to_rad(max_torso_backward_pitch_deg)
-		torso_pitch = clampf(torso_pitch + input_ctrl.torso_pitch_input * torso_pitch_speed * delta, min_pitch_rad, max_pitch_rad)
+	if absf(input_ctrl.torso_pitch_input) > 0.01:
+		var min_pitch := -deg_to_rad(max_torso_forward_pitch_deg)
+		var max_pitch := deg_to_rad(max_torso_backward_pitch_deg)
+		torso_pitch = clampf(torso_pitch + input_ctrl.torso_pitch_input * torso_pitch_speed * delta, min_pitch, max_pitch)
 
 func _clamp_autocannon_aim() -> void:
 	input_ctrl.aim_disc_pos = Vector2.ZERO
@@ -356,7 +375,6 @@ func _on_fire_pressed() -> void:
 	var nodes_before := _collect_scene_nodes()
 	if weapons.try_fire_missiles(self, torso_yaw, targeting.head_height, valid_target):
 		_offset_new_cockpit_missiles(nodes_before)
-		targeting.clear_lock()
 
 func _on_cycle_weapon(step: int) -> void:
 	var new_mode := weapons.cycle_mode(step)
@@ -365,27 +383,24 @@ func _on_cycle_weapon(step: int) -> void:
 		_clamp_autocannon_aim()
 
 func _on_center_torso() -> void:
-	if is_zero_approx(torso_yaw) and is_zero_approx(torso_pitch) and input_ctrl.aim_disc_pos.length_squared() <= 0.0001:
-		return
-
-	_cancel_torso_center_tween()
-	is_centering_torso = true
-	var duration := maxf(torso_center_duration, 0.01)
-	torso_center_tween = create_tween()
-	torso_center_tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	torso_center_tween.set_parallel(true)
-	torso_center_tween.set_trans(Tween.TRANS_SINE)
-	torso_center_tween.set_ease(Tween.EASE_IN_OUT)
-	torso_center_tween.tween_property(self, "torso_yaw", 0.0, duration)
-	torso_center_tween.tween_property(self, "torso_pitch", 0.0, duration)
-	torso_center_tween.tween_property(input_ctrl, "aim_disc_pos", Vector2.ZERO, duration)
-	torso_center_tween.chain().tween_callback(func():
-		torso_yaw = 0.0
-		torso_pitch = 0.0
-		input_ctrl.aim_disc_pos = Vector2.ZERO
-		torso_center_tween = null
-		is_centering_torso = false
-	)
+	if not is_zero_approx(torso_yaw) or not is_zero_approx(torso_pitch) or not input_ctrl.aim_disc_pos.is_zero_approx():
+		_cancel_torso_center_tween()
+		is_centering_torso = true
+		_torso_center_tween = create_tween()
+		_torso_center_tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		_torso_center_tween.set_parallel(true)
+		_torso_center_tween.set_trans(Tween.TRANS_SINE)
+		_torso_center_tween.set_ease(Tween.EASE_IN_OUT)
+		_torso_center_tween.tween_property(self, "torso_yaw", 0.0, torso_center_duration)
+		_torso_center_tween.tween_property(self, "torso_pitch", 0.0, torso_center_duration)
+		_torso_center_tween.tween_property(input_ctrl, "aim_disc_pos", Vector2.ZERO, torso_center_duration)
+		_torso_center_tween.chain().tween_callback(func():
+			torso_yaw = 0.0
+			torso_pitch = 0.0
+			input_ctrl.aim_disc_pos = Vector2.ZERO
+			is_centering_torso = false
+			_torso_center_tween = null
+		)
 
 func _on_mixer_applied() -> void:
 	animator.apply_bone_overrides(
@@ -407,6 +422,8 @@ func _push_hud_telemetry(signed_speed: float) -> void:
 		hud.set_lock_progress(targeting.lock_progress)
 	if hud.has_method("set_locked_target_screen_pos"):
 		hud.set_locked_target_screen_pos(targeting.locked_screen_pos)
+	if hud.has_method("set_locked_target_screen_positions"):
+		hud.set_locked_target_screen_positions(targeting.locked_screen_positions)
 	if hud.has_method("set_target_locked"):
 		hud.set_target_locked(targeting.is_aiming_at_drone)
 	elif "target_locked" in hud:

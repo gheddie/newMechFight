@@ -30,7 +30,7 @@ outer_radius = 0.46
 
 [node name="TargetDrone" type="CharacterBody3D" unique_id=1160869241]
 script = ExtResource("1_0pqaf")
-max_hp = 500.0
+max_hp = 200.0
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=861521669]
 shape = SubResource("SphereShape3D_drone")
