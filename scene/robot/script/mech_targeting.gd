@@ -76,7 +76,8 @@ func update_targeting(
 	camera: Camera3D,
 	torso_yaw: float,
 	aim_disc_pos: Vector2,
-	lock_enabled: bool
+	lock_enabled: bool,
+	torso_pitch: float = 0.0
 ) -> void:
 	aim_screen_pos = Vector2(-1.0, -1.0)
 	locked_screen_pos = Vector2(-1.0, -1.0)
@@ -84,6 +85,7 @@ func update_targeting(
 	var detected_drone: Node3D = null
 
 	var head_basis := owner_body.global_transform.basis.rotated(Vector3.UP, torso_yaw)
+	head_basis = head_basis * Basis(Vector3.RIGHT, torso_pitch)
 	var forward := -head_basis.z
 	var aim_origin := owner_body.global_position + Vector3.UP * head_height + forward * 0.35
 
@@ -103,7 +105,7 @@ func update_targeting(
 
 		var disc_radius := plane_dist * tan(deg_to_rad(cone_half_angle_deg))
 		var plane_center := aim_origin + forward * plane_dist
-		var disc_point := plane_center + (head_basis.x * aim_disc_pos.x + Vector3.UP * aim_disc_pos.y) * disc_radius
+		var disc_point := plane_center + (head_basis.x * aim_disc_pos.x + head_basis.y * aim_disc_pos.y) * disc_radius
 		var aim_dir := (disc_point - aim_origin).normalized()
 
 		var aim_query := PhysicsRayQueryParameters3D.create(aim_origin, aim_origin + aim_dir * aim_range)

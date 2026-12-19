@@ -28,24 +28,18 @@ signal stop_requested
 var throttle: float = 0.0
 var turn_input: float = 0.0
 var torso_input: float = 0.0
+var torso_pitch_input: float = 0.0
 var aim_disc_pos: Vector2 = Vector2.ZERO
 var is_using_hotas_aim: bool = false
 var is_using_hotas_throttle: bool = false
 var hotas_aim_velocity: Vector2 = Vector2.ZERO
 var time_since_mouse_move: float = 0.0
 
-func handle_unhandled_input(event: InputEvent, autocannon_mode: bool, clamp_autocannon_cb: Callable) -> void:
+func handle_unhandled_input(event: InputEvent, _autocannon_mode: bool, _clamp_autocannon_cb: Callable) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		is_using_hotas_aim = false
 		hotas_aim_velocity = Vector2.ZERO
-		if autocannon_mode:
-			aim_disc_pos.y -= event.relative.y * mouse_aim_sensitivity
-			clamp_autocannon_cb.call()
-		else:
-			aim_disc_pos.x += event.relative.x * mouse_aim_sensitivity
-			aim_disc_pos.y -= event.relative.y * mouse_aim_sensitivity
-			if aim_disc_pos.length() > 1.0:
-				aim_disc_pos = aim_disc_pos.normalized()
+		aim_disc_pos = Vector2.ZERO
 		time_since_mouse_move = 0.0
 
 	if event is InputEventMouseButton and event.pressed:
@@ -89,11 +83,13 @@ func is_fire_held() -> bool:
 		or Input.is_action_pressed("fire_weapon")
 	)
 
-func poll_axes(delta: float, autocannon_mode: bool, clamp_autocannon_cb: Callable, on_aim_activity: Callable) -> void:
+func poll_axes(delta: float, _autocannon_mode: bool, _clamp_autocannon_cb: Callable, _on_aim_activity: Callable) -> void:
 	_update_throttle(delta)
 	_update_turn()
 	_update_torso()
-	_update_aim_disc(delta, autocannon_mode, clamp_autocannon_cb, on_aim_activity)
+	_update_torso_pitch()
+	aim_disc_pos = Vector2.ZERO
+	hotas_aim_velocity = Vector2.ZERO
 
 func _update_throttle(delta: float) -> void:
 	var key_throttle := 0.0
@@ -134,10 +130,10 @@ func _update_turn() -> void:
 	if Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right"):
 		turn_input -= 1.0
 
-	if InputMap.has_action("turn_left") and InputMap.has_action("turn_right"):
-		var hotas_turn := Input.get_axis("turn_right", "turn_left")
-		if absf(hotas_turn) > hotas_deadzone:
-			turn_input = hotas_turn
+	if InputMap.has_action("aim_left") and InputMap.has_action("aim_right"):
+		var hotas_stick_x := Input.get_axis("aim_right", "aim_left")
+		if absf(hotas_stick_x) > hotas_deadzone:
+			turn_input = hotas_stick_x
 
 	if invert_turn_in_reverse and throttle < -0.01:
 		turn_input = -turn_input
@@ -154,35 +150,9 @@ func _update_torso() -> void:
 		if absf(hotas_torso) > hotas_deadzone:
 			torso_input = hotas_torso
 
-func _update_aim_disc(delta: float, autocannon_mode: bool, clamp_autocannon_cb: Callable, on_aim_activity: Callable) -> void:
+func _update_torso_pitch() -> void:
+	torso_pitch_input = 0.0
 	if InputMap.has_action("aim_up") and InputMap.has_action("aim_down"):
-		var raw_y := Input.get_axis("aim_down", "aim_up")
-		var raw_x := Input.get_axis("aim_left", "aim_right") if (InputMap.has_action("aim_left") and InputMap.has_action("aim_right")) else 0.0
-		var dir := Vector2(
-			signf(raw_x) if absf(raw_x) > hotas_deadzone else 0.0,
-			signf(raw_y) if absf(raw_y) > hotas_deadzone else 0.0
-		)
-		if dir.length_squared() > 1.0:
-			dir = dir.normalized()
-
-		if dir != Vector2.ZERO:
-			is_using_hotas_aim = true
-			time_since_mouse_move = 0.0
-			on_aim_activity.call()
-
-		hotas_aim_velocity = hotas_aim_velocity.lerp(dir * hotas_aim_speed, clampf(hotas_aim_smoothing * delta, 0.0, 1.0))
-		if hotas_aim_velocity.length_squared() > 0.00001:
-			if autocannon_mode:
-				aim_disc_pos.y += hotas_aim_velocity.y * delta
-				clamp_autocannon_cb.call()
-			else:
-				aim_disc_pos = (aim_disc_pos + hotas_aim_velocity * delta).limit_length(1.0)
-		elif dir == Vector2.ZERO:
-			hotas_aim_velocity = Vector2.ZERO
-
-	time_since_mouse_move += delta
-	var allow_auto_return := (not is_using_hotas_aim) or hotas_aim_auto_center
-	if allow_auto_return and not autocannon_mode and aim_return_speed > 0.0 and time_since_mouse_move >= aim_return_delay and aim_disc_pos.length_squared() > 0.0:
-		aim_disc_pos = aim_disc_pos.lerp(Vector2.ZERO, aim_return_speed * delta)
-		if aim_disc_pos.length() < 0.002:
-			aim_disc_pos = Vector2.ZERO
+		var hotas_stick_y := Input.get_axis("aim_down", "aim_up")
+		if absf(hotas_stick_y) > hotas_deadzone:
+			torso_pitch_input = hotas_stick_y

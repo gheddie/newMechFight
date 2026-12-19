@@ -11,6 +11,7 @@ height = 1.6
 [node name="Robot" type="CharacterBody3D" unique_id=974499659]
 script = ExtResource("2_script")
 invert_turn_in_reverse = false
+max_torso_backward_pitch_deg = 10.0
 lock_on_time = 0.2
 
 [node name="Mech_v5" parent="." unique_id=874000204 instance=ExtResource("1_xdia4")]
@@ -28,5 +29,5 @@ spring_length = 2.5
 
 [node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D" unique_id=2070545247]
 
-[node name="Cockpit" parent="CameraPivot" instance=ExtResource("3_cockpit")]
+[node name="Cockpit" parent="CameraPivot" unique_id=228568133 instance=ExtResource("3_cockpit")]
 visible = false

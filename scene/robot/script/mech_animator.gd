@@ -79,6 +79,7 @@ func update_locomotion(delta: float, signed_speed: float, max_speed: float, turn
 func apply_bone_overrides(
 	owner_body: CharacterBody3D,
 	torso_yaw: float,
+	torso_pitch: float,
 	forearm_aim_weight: float,
 	target_world_pos: Vector3,
 	aim_disc_y: float,
@@ -90,16 +91,19 @@ func apply_bone_overrides(
 		return
 	if spine_bone_idx != -1:
 		var anim_rot := skeleton.get_bone_pose_rotation(spine_bone_idx)
-		skeleton.set_bone_pose_rotation(spine_bone_idx, Quaternion(Vector3.UP, torso_yaw) * anim_rot)
+		var yaw_rot := Quaternion(Vector3.UP, torso_yaw)
+		var pitch_rot := Quaternion(Vector3.RIGHT, -torso_pitch)
+		skeleton.set_bone_pose_rotation(spine_bone_idx, yaw_rot * pitch_rot * anim_rot)
 
 	if forearm_aim_weight > 0.001 and target_world_pos != Vector3.ZERO:
-		_aim_forearm(forearm_l_bone_idx, owner_body, torso_yaw, target_world_pos, forearm_aim_weight, aim_disc_y, cone_half_angle_deg, max_up_deg, max_down_deg)
-		_aim_forearm(forearm_r_bone_idx, owner_body, torso_yaw, target_world_pos, forearm_aim_weight, aim_disc_y, cone_half_angle_deg, max_up_deg, max_down_deg)
+		_aim_forearm(forearm_l_bone_idx, owner_body, torso_yaw, torso_pitch, target_world_pos, forearm_aim_weight, aim_disc_y, cone_half_angle_deg, max_up_deg, max_down_deg)
+		_aim_forearm(forearm_r_bone_idx, owner_body, torso_yaw, torso_pitch, target_world_pos, forearm_aim_weight, aim_disc_y, cone_half_angle_deg, max_up_deg, max_down_deg)
 
 func _aim_forearm(
 	bone_idx: int,
 	owner_body: CharacterBody3D,
 	torso_yaw: float,
+	torso_pitch: float,
 	world_target: Vector3,
 	weight: float,
 	aim_disc_y: float,
@@ -111,9 +115,10 @@ func _aim_forearm(
 		return
 
 	var bone_global := skeleton.global_transform * skeleton.get_bone_global_pose(bone_idx)
-	var torso_forward := -owner_body.global_transform.basis.rotated(Vector3.UP, torso_yaw).z
+	var torso_basis := owner_body.global_transform.basis.rotated(Vector3.UP, torso_yaw)
+	var torso_forward := -torso_basis.z
 
-	var raw_pitch := atan(aim_disc_y * tan(deg_to_rad(cone_half_angle_deg)))
+	var raw_pitch := torso_pitch + atan(aim_disc_y * tan(deg_to_rad(cone_half_angle_deg)))
 	var clamped_pitch := clampf(raw_pitch, -deg_to_rad(max_down_deg), deg_to_rad(max_up_deg))
 
 	var to_target := world_target - bone_global.origin

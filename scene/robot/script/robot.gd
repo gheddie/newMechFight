@@ -17,12 +17,17 @@ const MechAnimatorScript = preload("res://scene/robot/script/mech_animator.gd")
 
 @export_group("Gyro-Torso")
 @export var torso_turn_speed: float = 1.8
+@export var torso_pitch_speed: float = 1.2
 @export var torso_center_speed: float = 6.0
+@export var torso_center_duration: float = 0.5
 @export_range(10.0, 170.0, 5.0) var max_torso_angle_deg: float = 95.0
+@export_range(0.0, 45.0, 1.0) var max_torso_forward_pitch_deg: float = 15.0
+@export_range(0.0, 45.0, 1.0) var max_torso_backward_pitch_deg: float = 5.0
 @export var lock_on_time: float = 0.85
 
 @export_group("Kamera")
 @export var camera_default_pitch_deg: float = -12.0
+@export var cockpit_toggle_joy_button: JoyButton = 7 as JoyButton
 
 @export_group("Cockpit-Schrittbewegung")
 @export var cockpit_step_frequency: float = 2.2
@@ -61,7 +66,9 @@ var animator: MechAnimatorScript
 var hud: CanvasLayer
 
 var torso_yaw: float = 0.0
+var torso_pitch: float = 0.0
 var is_centering_torso: bool = false
+var torso_center_tween: Tween = null
 var is_cockpit_view: bool = false
 var active_camera: Camera3D
 var base_camera_pivot_pos: Vector3
@@ -117,12 +124,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		_apply_camera_mode()
 		return
 
+	if event is InputEventJoypadButton and event.pressed and event.button_index == cockpit_toggle_joy_button:
+		is_cockpit_view = not is_cockpit_view
+		_apply_camera_mode()
+		get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventJoypadButton and _is_coolie_hat_button(event.button_index):
 		get_viewport().set_input_as_handled()
 		return
 
 	var autocannon_mode := (weapons.current_mode == MechWeaponsScript.WeaponMode.AUTOCANNON)
 	input_ctrl.handle_unhandled_input(event, autocannon_mode, _clamp_autocannon_aim)
+	input_ctrl.aim_disc_pos = Vector2.ZERO
 
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
@@ -131,17 +145,17 @@ func _physics_process(delta: float) -> void:
 	var raw_hat_vec := _read_coolie_hat()
 	var hat_active := not raw_hat_vec.is_zero_approx()
 	cockpit_hat_vec = raw_hat_vec if is_cockpit_view else Vector2.ZERO
-	var prev_aim_disc := input_ctrl.aim_disc_pos
 
 	var autocannon_mode := (weapons.current_mode == MechWeaponsScript.WeaponMode.AUTOCANNON)
 	input_ctrl.poll_axes(delta, autocannon_mode, _clamp_autocannon_aim, func():
 		if not hat_active:
-			is_centering_torso = false
+			_cancel_torso_center_tween()
 	)
+	input_ctrl.aim_disc_pos = Vector2.ZERO
 
 	if hat_active:
 		input_ctrl.torso_input = 0.0
-		input_ctrl.aim_disc_pos = prev_aim_disc
+		input_ctrl.torso_pitch_input = 0.0
 
 	_update_torso(delta)
 
@@ -159,8 +173,8 @@ func _physics_process(delta: float) -> void:
 
 	camera_pivot.position = base_camera_pivot_pos + cockpit_bob_offset
 	camera_pivot.rotation.y = torso_yaw
-	var target_pitch := 0.0 if is_cockpit_view else deg_to_rad(camera_default_pitch_deg)
-	camera_pivot.rotation.x = clampf(target_pitch, deg_to_rad(-55.0), deg_to_rad(55.0))
+	var base_pitch := 0.0 if is_cockpit_view else deg_to_rad(camera_default_pitch_deg)
+	camera_pivot.rotation.x = clampf(base_pitch + torso_pitch, deg_to_rad(-55.0), deg_to_rad(55.0))
 	camera_pivot.rotation.z = cockpit_bob_roll
 
 	animator.update_locomotion(delta, signed_speed, max_speed, input_ctrl.turn_input)
@@ -169,7 +183,7 @@ func _physics_process(delta: float) -> void:
 		targeting.clear_lock()
 
 	var lock_enabled := (weapons.current_mode == MechWeaponsScript.WeaponMode.MISSILES)
-	targeting.update_targeting(delta, self, active_camera, torso_yaw, input_ctrl.aim_disc_pos, lock_enabled)
+	targeting.update_targeting(delta, self, active_camera, torso_yaw, Vector2.ZERO, lock_enabled, torso_pitch)
 	_push_hud_telemetry(signed_speed)
 
 	var nodes_before := _collect_scene_nodes()
@@ -309,21 +323,28 @@ func _apply_camera_mode() -> void:
 		cockpit_hat_vec = Vector2.ZERO
 		cockpit_camera.rotation = base_cockpit_camera_rot
 
+func _cancel_torso_center_tween() -> void:
+	if is_instance_valid(torso_center_tween):
+		torso_center_tween.kill()
+	torso_center_tween = null
+	is_centering_torso = false
+
 func _update_torso(delta: float) -> void:
-	if absf(input_ctrl.torso_input) > 0.01:
-		is_centering_torso = false
+	if is_centering_torso:
+		return
+
+	var has_yaw_input := absf(input_ctrl.torso_input) > 0.01
+	var has_pitch_input := absf(input_ctrl.torso_pitch_input) > 0.01
+	if has_yaw_input:
 		var max_rad := deg_to_rad(max_torso_angle_deg)
 		torso_yaw = clampf(torso_yaw + input_ctrl.torso_input * torso_turn_speed * delta, -max_rad, max_rad)
-	elif is_centering_torso:
-		torso_yaw = move_toward(torso_yaw, 0.0, torso_center_speed * delta)
-		input_ctrl.aim_disc_pos = input_ctrl.aim_disc_pos.move_toward(Vector2.ZERO, torso_center_speed * delta)
-		if is_zero_approx(torso_yaw) and input_ctrl.aim_disc_pos.is_zero_approx():
-			torso_yaw = 0.0
-			input_ctrl.aim_disc_pos = Vector2.ZERO
-			is_centering_torso = false
+	if has_pitch_input:
+		var min_pitch_rad := -deg_to_rad(max_torso_forward_pitch_deg)
+		var max_pitch_rad := deg_to_rad(max_torso_backward_pitch_deg)
+		torso_pitch = clampf(torso_pitch + input_ctrl.torso_pitch_input * torso_pitch_speed * delta, min_pitch_rad, max_pitch_rad)
 
 func _clamp_autocannon_aim() -> void:
-	input_ctrl.aim_disc_pos = weapons.clamp_autocannon_aim(input_ctrl.aim_disc_pos, targeting.cone_half_angle_deg)
+	input_ctrl.aim_disc_pos = Vector2.ZERO
 
 func _on_fire_pressed() -> void:
 	var valid_target: Node3D = null
@@ -344,13 +365,33 @@ func _on_cycle_weapon(step: int) -> void:
 		_clamp_autocannon_aim()
 
 func _on_center_torso() -> void:
-	if absf(torso_yaw) > 0.001 or input_ctrl.aim_disc_pos.length_squared() > 0.0001:
-		is_centering_torso = true
+	if is_zero_approx(torso_yaw) and is_zero_approx(torso_pitch) and input_ctrl.aim_disc_pos.length_squared() <= 0.0001:
+		return
+
+	_cancel_torso_center_tween()
+	is_centering_torso = true
+	var duration := maxf(torso_center_duration, 0.01)
+	torso_center_tween = create_tween()
+	torso_center_tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	torso_center_tween.set_parallel(true)
+	torso_center_tween.set_trans(Tween.TRANS_SINE)
+	torso_center_tween.set_ease(Tween.EASE_IN_OUT)
+	torso_center_tween.tween_property(self, "torso_yaw", 0.0, duration)
+	torso_center_tween.tween_property(self, "torso_pitch", 0.0, duration)
+	torso_center_tween.tween_property(input_ctrl, "aim_disc_pos", Vector2.ZERO, duration)
+	torso_center_tween.chain().tween_callback(func():
+		torso_yaw = 0.0
+		torso_pitch = 0.0
+		input_ctrl.aim_disc_pos = Vector2.ZERO
+		torso_center_tween = null
+		is_centering_torso = false
+	)
 
 func _on_mixer_applied() -> void:
 	animator.apply_bone_overrides(
 		self,
 		torso_yaw,
+		torso_pitch,
 		weapons.forearm_aim_weight,
 		targeting.current_target_world_pos,
 		input_ctrl.aim_disc_pos.y,
