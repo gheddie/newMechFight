@@ -3,6 +3,7 @@ extends Node3D
 const TargetDroneScene = preload("res://scene/drone/target_drone.tscn")
 
 @export_group("Drohnen-Spawner")
+@export var drones_can_move: bool = true ## Vorbelegung: Drohnen bewegen sich
 @export var spawn_area_x: Vector2 = Vector2(-15.0, 15.0)
 @export var spawn_area_z: Vector2 = Vector2(-15.0, 15.0)
 @export var spawn_height_range: Vector2 = Vector2(1.2, 4.5)
@@ -16,6 +17,7 @@ const TargetDroneScene = preload("res://scene/drone/target_drone.tscn")
 func _ready() -> void:
 	_apply_calibration_grid()
 	_spawn_distance_markers()
+	get_tree().set_group("target_drones", "movement_enabled", drones_can_move)
 	if spawn_button:
 		spawn_button.pressed.connect(_on_spawn_drone_pressed)
 
@@ -27,6 +29,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_spawn_drone_pressed() -> void:
 	var drone := TargetDroneScene.instantiate()
+	drone.set("movement_enabled", drones_can_move)
 	var spawn_pos := _get_random_spawn_position()
 	drone.position = spawn_pos
 	add_child(drone)

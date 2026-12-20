@@ -48,6 +48,7 @@ enum AIState {
 @export var projectile_damage: float = 8.0 ## Schaden pro Treffer am Roboter
 @export var aim_inaccuracy: float = 0.045 ## Leichte Streuung, damit der Roboter ausweichen kann
 
+var movement_enabled: bool = true
 var current_hp: float = 100.0
 var spawn_position: Vector3
 var spawn_basis: Basis
@@ -188,6 +189,12 @@ func _physics_process(delta: float) -> void:
 	if ai_enabled:
 		_update_ai_state()
 
+	if not movement_enabled:
+		velocity = Vector3.ZERO
+		if ai_enabled and ai_state == AIState.COMBAT and is_instance_valid(target_robot):
+			_aim_and_fire_at_robot(delta)
+		return
+
 	if ai_enabled and ai_state == AIState.COMBAT and is_instance_valid(target_robot):
 		_process_combat_movement(delta)
 	else:
@@ -258,7 +265,6 @@ func _process_combat_movement(delta: float) -> void:
 	# Sanftes Abbremsen und Beschleunigen bei Richtungswechseln
 	smooth_strafe = lerpf(smooth_strafe, strafe_direction, 1.4 * delta)
 
-	var robot_center := target_robot.global_position + Vector3.UP * 1.25
 	var to_robot := target_robot.global_position - global_position
 	var horiz_to_robot := Vector3(to_robot.x, 0.0, to_robot.z)
 	var dist := horiz_to_robot.length()
@@ -280,13 +286,15 @@ func _process_combat_movement(delta: float) -> void:
 	velocity = velocity.lerp(desired_vel, 1.8 * delta)
 	move_and_slide()
 
-	# Im Kampf ruhig auf den Roboter ausgerichtet bleiben
-	var aim_dir := (robot_center - global_position)
+	_aim_and_fire_at_robot(delta)
+
+func _aim_and_fire_at_robot(delta: float) -> void:
+	var robot_center := target_robot.global_position + Vector3.UP * 1.25
+	var aim_dir := robot_center - global_position
 	if aim_dir.length_squared() > 0.001:
 		var target_basis := global_transform.looking_at(global_position + aim_dir, Vector3.UP).basis
 		global_transform.basis = global_transform.basis.slerp(target_basis, 5.0 * delta).orthonormalized()
 
-	# Gegenfeuer abgeben
 	if can_shoot and not is_firing_burst:
 		fire_timer -= delta
 		if fire_timer <= 0.0:

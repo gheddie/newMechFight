@@ -10,8 +10,9 @@ const MechAnimatorScript = preload("res://scene/robot/script/mech_animator.gd")
 @export var use_mech_details: bool = true
 
 @export_group("Bewegung")
-@export var max_speed: float = 2.0
-@export var acceleration: float = 4.0
+@export var max_speed: float = 3.0
+@export var acceleration: float = 6.5
+@export var lateral_grip: float = 18.0
 @export var turn_speed: float = 2.2
 @export var invert_turn_in_reverse: bool = true
 
@@ -162,12 +163,24 @@ func _physics_process(delta: float) -> void:
 	if absf(input_ctrl.turn_input) > 0.01:
 		rotate_y(input_ctrl.turn_input * turn_speed * delta)
 
-	var desired_velocity := -transform.basis.z * (input_ctrl.throttle * max_speed)
-	velocity.x = move_toward(velocity.x, desired_velocity.x, acceleration * delta)
-	velocity.z = move_toward(velocity.z, desired_velocity.z, acceleration * delta)
+	var forward_dir := -transform.basis.z
+	var right_dir := transform.basis.x
+
+	var forward_speed := velocity.dot(forward_dir)
+	var lateral_speed := velocity.dot(right_dir)
+
+	var target_forward_speed := input_ctrl.throttle * max_speed
+	forward_speed = move_toward(forward_speed, target_forward_speed, acceleration * delta)
+	lateral_speed = move_toward(lateral_speed, 0.0, lateral_grip * delta)
+
+	velocity.x = forward_dir.x * forward_speed + right_dir.x * lateral_speed
+	velocity.z = forward_dir.z * forward_speed + right_dir.z * lateral_speed
 	move_and_slide()
 
-	var signed_speed := velocity.dot(-transform.basis.z)
+	var horiz_speed := Vector2(velocity.x, velocity.z).length()
+	var signed_speed := forward_speed
+	var anim_signed_speed := horiz_speed * (signf(forward_speed) if absf(forward_speed) > 0.01 else 1.0)
+
 	_update_cockpit_step_bob(delta, signed_speed)
 	_update_cockpit_look(delta, cockpit_hat_vec)
 
@@ -177,7 +190,7 @@ func _physics_process(delta: float) -> void:
 	camera_pivot.rotation.x = clampf(base_pitch + torso_pitch, deg_to_rad(-55.0), deg_to_rad(55.0))
 	camera_pivot.rotation.z = cockpit_bob_roll
 
-	animator.update_locomotion(delta, signed_speed, max_speed, input_ctrl.turn_input)
+	animator.update_locomotion(delta, anim_signed_speed, max_speed, input_ctrl.turn_input)
 
 	if targeting.locked_target != null and not is_instance_valid(targeting.locked_target):
 		targeting.clear_lock()

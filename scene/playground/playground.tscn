@@ -19,6 +19,7 @@ ssao_enabled = true
 
 [node name="Playground" type="Node3D" unique_id=573413071]
 script = ExtResource("1_dugs1")
+drones_can_move = false
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=187471712]
 environment = SubResource("Environment_1")
@@ -49,4 +50,3 @@ offset_right = 185.0
 offset_bottom = 54.0
 focus_mode = 0
 text = "+ Drohne spawnen"
-

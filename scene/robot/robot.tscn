@@ -10,6 +10,7 @@ height = 1.6
 
 [node name="Robot" type="CharacterBody3D" unique_id=974499659]
 script = ExtResource("2_script")
+max_speed = 3.0
 invert_turn_in_reverse = false
 max_torso_backward_pitch_deg = 10.0
 lock_on_time = 0.2
