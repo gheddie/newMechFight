@@ -19,7 +19,7 @@ const MechAnimatorScript = preload("res://scene/robot/script/mech_animator.gd")
 @export_group("Temperatur & Überhitzung")
 @export var max_heat: float = 100.0
 @export_range(0.1, 1.0, 0.05) var sprint_heat_speed_ratio: float = 0.8
-@export var sprint_heat_rate: float = 14.0
+@export_range(0.0, 100.0, 0.1, "suffix:%/s") var sprint_heat_percent_per_overspeed_sec: float = 1.0
 @export var missile_salvo_heat: float = 18.0
 @export_range(0.0, 100.0, 0.5, "suffix:%/s") var cooling_rate_percent_per_sec: float = 2.0
 @export_range(10.0, 100.0, 1.0, "suffix:%") var overheat_shutdown_percent: float = 90.0
@@ -287,10 +287,14 @@ func _update_heat_ui() -> void:
 		_heat_status_label.text = "TEMP: %d%%" % pct
 
 func _update_temperature(delta: float, horiz_speed: float) -> void:
-	var cooling_amount := (cooling_rate_percent_per_sec / 100.0) * maxf(max_heat, 0.01)
+	var safe_max_heat := maxf(max_heat, 0.01)
+	var cooling_amount := (cooling_rate_percent_per_sec / 100.0) * safe_max_heat
 	var heat_delta := -cooling_amount
-	if not is_overheated and horiz_speed > max_speed * sprint_heat_speed_ratio:
-		heat_delta += sprint_heat_rate
+
+	var threshold_speed := max_speed * sprint_heat_speed_ratio
+	if not is_overheated and horiz_speed > threshold_speed:
+		var overspeed := horiz_speed - threshold_speed
+		heat_delta += (sprint_heat_percent_per_overspeed_sec / 100.0) * safe_max_heat * overspeed
 
 	current_heat = clampf(current_heat + heat_delta * delta, 0.0, max_heat)
 	var heat_pct := _get_heat_percent()
