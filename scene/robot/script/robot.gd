@@ -16,6 +16,21 @@ const MechAnimatorScript = preload("res://scene/robot/script/mech_animator.gd")
 @export var turn_speed: float = 2.2
 @export var invert_turn_in_reverse: bool = true
 
+@export_group("Temperatur & Überhitzung")
+@export var max_heat: float = 100.0
+@export_range(0.1, 1.0, 0.05) var sprint_heat_speed_ratio: float = 0.8
+@export var sprint_heat_rate: float = 14.0
+@export var missile_salvo_heat: float = 18.0
+@export_range(0.0, 100.0, 0.5, "suffix:%/s") var cooling_rate_percent_per_sec: float = 2.0
+@export_range(10.0, 100.0, 1.0, "suffix:%") var overheat_shutdown_percent: float = 90.0
+@export_range(0.0, 60.0, 0.5, "suffix:s") var shutdown_min_duration: float = 5.0
+@export var shutdown_pose_blend_speed: float = 4.5
+@export var shutdown_spine_pitch_deg: float = 28.0
+@export var shutdown_head_pitch_deg: float = 22.0
+@export var shutdown_upper_arm_drop_deg: float = 12.0
+@export var shutdown_forearm_drop_deg: float = 14.0
+@export var shutdown_smoke_offset: Vector3 = Vector3(0.0, 0.28, 0.06)
+
 @export_group("Gyro-Torso")
 @export var torso_turn_speed: float = 1.8
 @export var torso_pitch_speed: float = 1.2
@@ -83,6 +98,19 @@ var cockpit_hat_vec: Vector2 = Vector2.ZERO
 var tracked_missiles: Dictionary = {}
 var missile_pod_side: float = 1.0
 
+var current_heat: float = 0.0
+var is_overheated: bool = false
+var _shutdown_timer: float = 0.0
+var shutdown_pose_weight: float = 0.0
+var _head_bone_idx: int = -1
+var _upper_arm_l_bone_idx: int = -1
+var _upper_arm_r_bone_idx: int = -1
+var _torso_smoke: CPUParticles3D = null
+var _heat_ui_layer: CanvasLayer
+var _heat_bar: ProgressBar
+var _heat_fill_style: StyleBoxFlat
+var _heat_status_label: Label
+
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	spring_arm.add_excluded_object(get_rid())
@@ -119,6 +147,177 @@ func _ready() -> void:
 	animator.name = "MechAnimator"
 	add_child(animator)
 	animator.setup(self, mech_model, use_mech_details, _on_mixer_applied)
+	if animator.skeleton:
+		_head_bone_idx = animator.skeleton.find_bone("Head")
+		_upper_arm_l_bone_idx = animator.skeleton.find_bone("UpperArm.L")
+		_upper_arm_r_bone_idx = animator.skeleton.find_bone("UpperArm.R")
+
+	_setup_torso_smoke()
+	_setup_heat_ui()
+	_update_heat_ui()
+
+func _setup_torso_smoke() -> void:
+	var smoke_parent: Node3D = self
+	if animator.skeleton and animator.skeleton.find_bone("Spine") != -1:
+		var spine_att := BoneAttachment3D.new()
+		spine_att.name = "TorsoOverheatSmokeAttachment"
+		spine_att.bone_name = "Spine"
+		animator.skeleton.add_child(spine_att)
+		smoke_parent = spine_att
+
+	_torso_smoke = CPUParticles3D.new()
+	_torso_smoke.name = "TorsoOverheatSmoke"
+	_torso_smoke.position = shutdown_smoke_offset if smoke_parent != self else Vector3(0.0, 1.25, 0.0)
+	_torso_smoke.amount = 48
+	_torso_smoke.lifetime = 1.65
+	_torso_smoke.local_coords = false
+	_torso_smoke.emitting = false
+	_torso_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	_torso_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_torso_smoke.emission_box_extents = Vector3(0.14, 0.05, 0.12)
+	_torso_smoke.direction = Vector3(0.0, 1.0, 0.0)
+	_torso_smoke.spread = 22.0
+	_torso_smoke.initial_velocity_min = 0.55
+	_torso_smoke.initial_velocity_max = 1.05
+	_torso_smoke.gravity = Vector3(0.0, 0.45, 0.0)
+	_torso_smoke.damping_min = 0.4
+	_torso_smoke.damping_max = 0.9
+
+	var scale_curve := Curve.new()
+	scale_curve.add_point(Vector2(0.0, 0.25))
+	scale_curve.add_point(Vector2(0.4, 0.78))
+	scale_curve.add_point(Vector2(1.0, 1.55))
+	_torso_smoke.scale_amount_min = 0.14
+	_torso_smoke.scale_amount_max = 0.24
+	_torso_smoke.scale_amount_curve = scale_curve
+
+	var color_ramp := Gradient.new()
+	color_ramp.set_color(0, Color(0.28, 0.26, 0.25, 0.72))
+	color_ramp.add_point(0.35, Color(0.45, 0.46, 0.48, 0.5))
+	color_ramp.set_color(color_ramp.get_point_count() - 1, Color(0.65, 0.67, 0.7, 0.0))
+	_torso_smoke.color_ramp = color_ramp
+
+	var smoke_mesh := SphereMesh.new()
+	smoke_mesh.radius = 0.28
+	smoke_mesh.height = 0.56
+	smoke_mesh.radial_segments = 8
+	smoke_mesh.rings = 4
+
+	var smoke_mat := StandardMaterial3D.new()
+	smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	smoke_mat.vertex_color_use_as_albedo = true
+	smoke_mat.roughness = 1.0
+	smoke_mesh.material = smoke_mat
+
+	_torso_smoke.mesh = smoke_mesh
+	smoke_parent.add_child(_torso_smoke)
+
+func _setup_heat_ui() -> void:
+	_heat_ui_layer = CanvasLayer.new()
+	_heat_ui_layer.name = "HeatUI"
+	_heat_ui_layer.layer = 6
+	add_child(_heat_ui_layer)
+
+	var container := VBoxContainer.new()
+	container.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	container.offset_left = 20.0
+	container.offset_right = 250.0
+	container.offset_top = -68.0
+	container.offset_bottom = -20.0
+	container.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	container.add_theme_constant_override("separation", 4)
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_heat_ui_layer.add_child(container)
+
+	_heat_status_label = Label.new()
+	_heat_status_label.text = "TEMP: 0%"
+	_heat_status_label.add_theme_font_size_override("font_size", 12)
+	_heat_status_label.add_theme_color_override("font_color", Color(0.25, 0.92, 1.0, 0.95))
+	_heat_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	container.add_child(_heat_status_label)
+
+	_heat_bar = ProgressBar.new()
+	_heat_bar.name = "TemperatureProgressBar"
+	_heat_bar.min_value = 0.0
+	_heat_bar.max_value = max_heat
+	_heat_bar.value = 0.0
+	_heat_bar.show_percentage = false
+	_heat_bar.custom_minimum_size = Vector2(230.0, 20.0)
+	_heat_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var bg_style := StyleBoxFlat.new()
+	bg_style.bg_color = Color(0.05, 0.12, 0.16, 0.65)
+	bg_style.border_color = Color(0.15, 0.88, 1.0, 0.55)
+	bg_style.set_border_width_all(1)
+	bg_style.set_corner_radius_all(4)
+	_heat_bar.add_theme_stylebox_override("background", bg_style)
+
+	_heat_fill_style = StyleBoxFlat.new()
+	_heat_fill_style.bg_color = Color(0.15, 0.88, 1.0, 0.9)
+	_heat_fill_style.set_corner_radius_all(3)
+	_heat_bar.add_theme_stylebox_override("fill", _heat_fill_style)
+
+	container.add_child(_heat_bar)
+
+func _get_heat_percent() -> float:
+	return (current_heat / maxf(max_heat, 0.01)) * 100.0
+
+func _update_heat_ui() -> void:
+	if not _heat_bar:
+		return
+	_heat_bar.max_value = maxf(max_heat, 0.01)
+	_heat_bar.value = current_heat
+	var heat_pct := _get_heat_percent()
+	var pct := int(round(heat_pct))
+	var bar_col := Color(0.15, 0.88, 1.0, 0.92)
+	if is_overheated or heat_pct > overheat_shutdown_percent:
+		bar_col = Color(1.0, 0.2, 0.18, 0.98)
+	elif heat_pct >= 70.0:
+		bar_col = Color(1.0, 0.62, 0.12, 0.95)
+	_heat_fill_style.bg_color = bar_col
+	_heat_status_label.add_theme_color_override("font_color", bar_col)
+	if is_overheated:
+		if _shutdown_timer > 0.0:
+			_heat_status_label.text = "TEMP: %d%% [OFF %.1fs]" % [pct, _shutdown_timer]
+		else:
+			_heat_status_label.text = "TEMP: %d%% [OFF]" % pct
+	else:
+		_heat_status_label.text = "TEMP: %d%%" % pct
+
+func _update_temperature(delta: float, horiz_speed: float) -> void:
+	var cooling_amount := (cooling_rate_percent_per_sec / 100.0) * maxf(max_heat, 0.01)
+	var heat_delta := -cooling_amount
+	if not is_overheated and horiz_speed > max_speed * sprint_heat_speed_ratio:
+		heat_delta += sprint_heat_rate
+
+	current_heat = clampf(current_heat + heat_delta * delta, 0.0, max_heat)
+	var heat_pct := _get_heat_percent()
+	if is_overheated:
+		_shutdown_timer = maxf(_shutdown_timer - delta, 0.0)
+		if _shutdown_timer <= 0.0 and heat_pct <= overheat_shutdown_percent:
+			is_overheated = false
+			if is_instance_valid(_torso_smoke):
+				_torso_smoke.emitting = false
+	elif heat_pct > overheat_shutdown_percent:
+		_enter_overheat_shutdown()
+
+	var target_pose := 1.0 if is_overheated else 0.0
+	shutdown_pose_weight = move_toward(shutdown_pose_weight, target_pose, shutdown_pose_blend_speed * delta)
+	_update_heat_ui()
+
+func _enter_overheat_shutdown() -> void:
+	is_overheated = true
+	_shutdown_timer = maxf(shutdown_min_duration, 0.0)
+	_cancel_torso_center_tween()
+	input_ctrl.reset_throttle()
+	input_ctrl.turn_input = 0.0
+	input_ctrl.torso_input = 0.0
+	input_ctrl.torso_pitch_input = 0.0
+	targeting.clear_lock()
+	if is_instance_valid(_torso_smoke):
+		_torso_smoke.emitting = true
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
@@ -149,53 +348,62 @@ func _physics_process(delta: float) -> void:
 
 	var autocannon_mode := (weapons.current_mode == MechWeaponsScript.WeaponMode.AUTOCANNON)
 	input_ctrl.poll_axes(delta, autocannon_mode, _clamp_autocannon_aim, func():
-		if not hat_active:
+		if not hat_active and not is_overheated:
 			_cancel_torso_center_tween()
 	)
 	input_ctrl.aim_disc_pos = Vector2.ZERO
 
-	if hat_active:
+	if is_overheated:
+		input_ctrl.reset_throttle()
+		input_ctrl.turn_input = 0.0
+		input_ctrl.torso_input = 0.0
+		input_ctrl.torso_pitch_input = 0.0
+	elif hat_active:
 		input_ctrl.torso_input = 0.0
 		input_ctrl.torso_pitch_input = 0.0
 
 	_update_torso(delta)
 
-	if absf(input_ctrl.turn_input) > 0.01:
+	if not is_overheated and absf(input_ctrl.turn_input) > 0.01:
 		rotate_y(input_ctrl.turn_input * turn_speed * delta)
 
 	var forward_dir := -transform.basis.z
 	var right_dir := transform.basis.x
 
-	var forward_speed := velocity.dot(forward_dir)
-	var lateral_speed := velocity.dot(right_dir)
-
-	var target_forward_speed := input_ctrl.throttle * max_speed
-	forward_speed = move_toward(forward_speed, target_forward_speed, acceleration * delta)
-	lateral_speed = move_toward(lateral_speed, 0.0, lateral_grip * delta)
-
-	velocity.x = forward_dir.x * forward_speed + right_dir.x * lateral_speed
-	velocity.z = forward_dir.z * forward_speed + right_dir.z * lateral_speed
+	if is_overheated:
+		velocity.x = 0.0
+		velocity.z = 0.0
+	else:
+		var forward_speed := velocity.dot(forward_dir)
+		var lateral_speed := velocity.dot(right_dir)
+		var target_forward_speed := input_ctrl.throttle * max_speed
+		forward_speed = move_toward(forward_speed, target_forward_speed, acceleration * delta)
+		lateral_speed = move_toward(lateral_speed, 0.0, lateral_grip * delta)
+		velocity.x = forward_dir.x * forward_speed + right_dir.x * lateral_speed
+		velocity.z = forward_dir.z * forward_speed + right_dir.z * lateral_speed
 	move_and_slide()
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	var signed_speed := forward_speed
-	var anim_signed_speed := horiz_speed * (signf(forward_speed) if absf(forward_speed) > 0.01 else 1.0)
+	var signed_speed := 0.0 if is_overheated else velocity.dot(forward_dir)
+	var anim_signed_speed := 0.0 if is_overheated else horiz_speed * (signf(signed_speed) if absf(signed_speed) > 0.01 else 1.0)
 
+	_update_temperature(delta, horiz_speed)
 	_update_cockpit_step_bob(delta, signed_speed)
 	_update_cockpit_look(delta, cockpit_hat_vec)
 
 	camera_pivot.position = base_camera_pivot_pos + cockpit_bob_offset
 	camera_pivot.rotation.y = torso_yaw
 	var base_pitch := 0.0 if is_cockpit_view else deg_to_rad(camera_default_pitch_deg)
-	camera_pivot.rotation.x = clampf(base_pitch + torso_pitch, deg_to_rad(-55.0), deg_to_rad(55.0))
+	var shutdown_cam_pitch := -deg_to_rad(shutdown_spine_pitch_deg) * shutdown_pose_weight
+	camera_pivot.rotation.x = clampf(base_pitch + torso_pitch + shutdown_cam_pitch, deg_to_rad(-55.0), deg_to_rad(55.0))
 	camera_pivot.rotation.z = cockpit_bob_roll
 
-	animator.update_locomotion(delta, anim_signed_speed, max_speed, input_ctrl.turn_input)
+	animator.update_locomotion(delta, anim_signed_speed, max_speed, 0.0 if is_overheated else input_ctrl.turn_input)
 
 	if targeting.locked_target != null and not is_instance_valid(targeting.locked_target):
 		targeting.clear_lock()
 
-	var lock_enabled := (weapons.current_mode == MechWeaponsScript.WeaponMode.MISSILES)
+	var lock_enabled := (not is_overheated and weapons.current_mode == MechWeaponsScript.WeaponMode.MISSILES)
 	targeting.update_targeting(delta, self, active_camera, torso_yaw, Vector2.ZERO, lock_enabled, torso_pitch)
 	_handle_rudder_target_switch()
 	_push_hud_telemetry(signed_speed)
@@ -205,7 +413,7 @@ func _physics_process(delta: float) -> void:
 	_offset_new_cockpit_missiles(nodes_before)
 	_prune_tracked_missiles()
 
-	if input_ctrl.is_fire_held():
+	if not is_overheated and input_ctrl.is_fire_held():
 		weapons.try_fire_autocannon(
 			self,
 			animator.skeleton,
@@ -216,7 +424,7 @@ func _physics_process(delta: float) -> void:
 		)
 
 func _handle_rudder_target_switch() -> void:
-	if weapons.current_mode != MechWeaponsScript.WeaponMode.MISSILES:
+	if is_overheated or weapons.current_mode != MechWeaponsScript.WeaponMode.MISSILES:
 		_last_rudder_step = 0
 		return
 	if not (InputMap.has_action("turn_left") and InputMap.has_action("turn_right")):
@@ -364,7 +572,7 @@ func _cancel_torso_center_tween() -> void:
 	is_centering_torso = false
 
 func _update_torso(delta: float) -> void:
-	if is_centering_torso:
+	if is_centering_torso or is_overheated:
 		return
 
 	if absf(input_ctrl.torso_input) > 0.01:
@@ -379,6 +587,8 @@ func _clamp_autocannon_aim() -> void:
 	input_ctrl.aim_disc_pos = Vector2.ZERO
 
 func _on_fire_pressed() -> void:
+	if is_overheated:
+		return
 	var valid_target: Node3D = null
 	if is_instance_valid(targeting.locked_target):
 		valid_target = targeting.locked_target
@@ -387,15 +597,23 @@ func _on_fire_pressed() -> void:
 
 	var nodes_before := _collect_scene_nodes()
 	if weapons.try_fire_missiles(self, torso_yaw, targeting.head_height, valid_target):
+		current_heat = clampf(current_heat + missile_salvo_heat, 0.0, max_heat)
+		if _get_heat_percent() > overheat_shutdown_percent:
+			_enter_overheat_shutdown()
+		_update_heat_ui()
 		_offset_new_cockpit_missiles(nodes_before)
 
 func _on_cycle_weapon(step: int) -> void:
+	if is_overheated:
+		return
 	var new_mode := weapons.cycle_mode(step)
 	if new_mode != MechWeaponsScript.WeaponMode.MISSILES:
 		targeting.clear_lock()
 		_clamp_autocannon_aim()
 
 func _on_center_torso() -> void:
+	if is_overheated:
+		return
 	if not is_zero_approx(torso_yaw) or not is_zero_approx(torso_pitch) or not input_ctrl.aim_disc_pos.is_zero_approx():
 		_cancel_torso_center_tween()
 		is_centering_torso = true
@@ -416,17 +634,45 @@ func _on_center_torso() -> void:
 		)
 
 func _on_mixer_applied() -> void:
+	var effective_pitch := torso_pitch - deg_to_rad(shutdown_spine_pitch_deg) * shutdown_pose_weight
+	var effective_forearm_weight := weapons.forearm_aim_weight * (1.0 - shutdown_pose_weight)
 	animator.apply_bone_overrides(
 		self,
 		torso_yaw,
-		torso_pitch,
-		weapons.forearm_aim_weight,
+		effective_pitch,
+		effective_forearm_weight,
 		targeting.current_target_world_pos,
 		input_ctrl.aim_disc_pos.y,
 		targeting.cone_half_angle_deg,
 		weapons.forearm_max_up_angle_deg,
 		weapons.forearm_max_down_angle_deg
 	)
+	if shutdown_pose_weight > 0.001 and animator.skeleton:
+		_apply_shutdown_pose(shutdown_pose_weight)
+
+func _apply_shutdown_pose(weight: float) -> void:
+	var skel := animator.skeleton
+	if _head_bone_idx != -1:
+		var head_rot := skel.get_bone_pose_rotation(_head_bone_idx)
+		var head_droop := Quaternion(Vector3.RIGHT, deg_to_rad(shutdown_head_pitch_deg))
+		skel.set_bone_pose_rotation(_head_bone_idx, head_rot.slerp(head_droop * head_rot, weight))
+
+	for arm_info in [
+		[_upper_arm_l_bone_idx, -1.0],
+		[_upper_arm_r_bone_idx, 1.0]
+	]:
+		var bone_idx: int = arm_info[0]
+		var side_sign: float = arm_info[1]
+		if bone_idx != -1:
+			var anim_rot := skel.get_bone_pose_rotation(bone_idx)
+			var drop_rot := Quaternion(Vector3.FORWARD, side_sign * deg_to_rad(shutdown_upper_arm_drop_deg)) * Quaternion(Vector3.RIGHT, deg_to_rad(shutdown_forearm_drop_deg))
+			skel.set_bone_pose_rotation(bone_idx, anim_rot.slerp(drop_rot * anim_rot, weight))
+
+	for forearm_idx in [animator.forearm_l_bone_idx, animator.forearm_r_bone_idx]:
+		if forearm_idx != -1:
+			var anim_rot := skel.get_bone_pose_rotation(forearm_idx)
+			var hang_rot := Quaternion(Vector3.RIGHT, deg_to_rad(shutdown_forearm_drop_deg * 0.6))
+			skel.set_bone_pose_rotation(forearm_idx, anim_rot.slerp(hang_rot * anim_rot, weight))
 
 func _push_hud_telemetry(signed_speed: float) -> void:
 	if not hud:
