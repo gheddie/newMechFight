@@ -59,6 +59,7 @@ transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.8
 
 [node name="BCU4" parent="." unique_id=466232085 instance=ExtResource("2_x6urs")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 4.1587615, 0.9499998, -3.0313263)
+visible = false
 
 [node name="BCU5" parent="." unique_id=277394254 instance=ExtResource("2_x6urs")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.8412385, 0.9499998, -6.0313263)

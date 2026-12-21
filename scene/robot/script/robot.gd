@@ -9,6 +9,20 @@ const MechAnimatorScript = preload("res://scene/robot/script/mech_animator.gd")
 @export_group("Aussehen & Details")
 @export var use_mech_details: bool = true
 
+@export_group("Scheinwerfer")
+@export var headlights_enabled: bool = true
+@export var headlight_energy: float = 8.0
+@export var headlight_range: float = 28.0
+@export var headlight_spot_angle_deg: float = 34.0
+@export var headlight_color: Color = Color(0.88, 0.95, 1.0)
+@export var headlight_toggle_key: Key = KEY_L
+@export var headlight_offsets: Array[Vector3] = [
+	Vector3(-0.24, 0.27, 0.315),
+	Vector3(-0.14, 0.27, 0.315),
+	Vector3(0.14, 0.27, 0.315),
+	Vector3(0.24, 0.27, 0.315),
+]
+
 @export_group("Bewegung")
 @export var max_speed: float = 3.0
 @export var acceleration: float = 6.5
@@ -112,6 +126,8 @@ var _head_bone_idx: int = -1
 var _upper_arm_l_bone_idx: int = -1
 var _upper_arm_r_bone_idx: int = -1
 var _torso_smoke: CPUParticles3D = null
+var _headlights: Array[SpotLight3D] = []
+var _headlight_lens_mats: Array[StandardMaterial3D] = []
 var _heat_ui_layer: CanvasLayer
 var _heat_bar: ProgressBar
 var _heat_fill_style: StyleBoxFlat
@@ -159,6 +175,7 @@ func _ready() -> void:
 		_upper_arm_r_bone_idx = animator.skeleton.find_bone("UpperArm.R")
 
 	_setup_torso_smoke()
+	_setup_chest_headlights()
 	_setup_heat_ui()
 	_update_heat_ui()
 
@@ -219,6 +236,83 @@ func _setup_torso_smoke() -> void:
 
 	_torso_smoke.mesh = smoke_mesh
 	smoke_parent.add_child(_torso_smoke)
+
+func _setup_chest_headlights() -> void:
+	var mount_parent: Node3D = mech_model
+	if animator.skeleton and animator.skeleton.find_bone("Spine") != -1:
+		var spine_att := BoneAttachment3D.new()
+		spine_att.name = "ChestHeadlightsAttachment"
+		spine_att.bone_name = "Spine"
+		animator.skeleton.add_child(spine_att)
+		mount_parent = spine_att
+
+	var housing_mesh := CylinderMesh.new()
+	housing_mesh.top_radius = 0.036
+	housing_mesh.bottom_radius = 0.042
+	housing_mesh.height = 0.05
+	housing_mesh.radial_segments = 16
+
+	var housing_mat := StandardMaterial3D.new()
+	housing_mat.albedo_color = Color(0.11, 0.12, 0.14)
+	housing_mat.metallic = 0.9
+	housing_mat.roughness = 0.28
+	housing_mesh.material = housing_mat
+
+	var lens_mesh := CylinderMesh.new()
+	lens_mesh.top_radius = 0.03
+	lens_mesh.bottom_radius = 0.03
+	lens_mesh.height = 0.01
+	lens_mesh.radial_segments = 16
+
+	for i in headlight_offsets.size():
+		var fixture := Node3D.new()
+		fixture.name = "Headlight_%d" % (i + 1)
+		fixture.position = headlight_offsets[i]
+		fixture.rotation = Vector3(deg_to_rad(-4.0), PI, 0.0)
+		mount_parent.add_child(fixture)
+
+		var housing := MeshInstance3D.new()
+		housing.mesh = housing_mesh
+		housing.rotation.x = PI * 0.5
+		housing.position.z = 0.015
+		housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fixture.add_child(housing)
+
+		var lens_mat := StandardMaterial3D.new()
+		lens_mat.albedo_color = headlight_color
+		lens_mat.emission_enabled = true
+		lens_mat.emission = headlight_color
+		lens_mat.emission_energy_multiplier = 4.5 if headlights_enabled else 0.0
+		_headlight_lens_mats.append(lens_mat)
+
+		var lens := MeshInstance3D.new()
+		lens.mesh = lens_mesh
+		lens.material_override = lens_mat
+		lens.rotation.x = PI * 0.5
+		lens.position.z = -0.012
+		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fixture.add_child(lens)
+
+		var spot := SpotLight3D.new()
+		spot.name = "SpotLight"
+		spot.light_color = headlight_color
+		spot.light_energy = headlight_energy
+		spot.spot_range = headlight_range
+		spot.spot_angle = headlight_spot_angle_deg
+		spot.spot_attenuation = 1.15
+		spot.spot_angle_attenuation = 0.85
+		spot.shadow_enabled = (i == 1 or i == 2)
+		spot.position.z = -0.025
+		spot.visible = headlights_enabled
+		fixture.add_child(spot)
+		_headlights.append(spot)
+
+func _apply_headlight_state() -> void:
+	var active := headlights_enabled and not is_overheated
+	for spot in _headlights:
+		spot.visible = active
+	for lens_mat in _headlight_lens_mats:
+		lens_mat.emission_energy_multiplier = 4.5 if active else 0.0
 
 func _setup_heat_ui() -> void:
 	_heat_ui_layer = CanvasLayer.new()
@@ -310,6 +404,7 @@ func _update_temperature(delta: float, horiz_speed: float) -> void:
 			is_overheated = false
 			if is_instance_valid(_torso_smoke):
 				_torso_smoke.emitting = false
+			_apply_headlight_state()
 	elif heat_pct > overheat_shutdown_percent:
 		_enter_overheat_shutdown()
 
@@ -328,6 +423,21 @@ func _enter_overheat_shutdown() -> void:
 	targeting.clear_lock()
 	if is_instance_valid(_torso_smoke):
 		_torso_smoke.emitting = true
+	_apply_headlight_state()
+
+func _input(event: InputEvent) -> void:
+	var toggle_pressed: bool = InputMap.has_action("toggle_headlights") and event.is_action_pressed("toggle_headlights")
+	if not toggle_pressed and event is InputEventKey:
+		var key_event := event as InputEventKey
+		toggle_pressed = (
+			key_event.pressed
+			and not key_event.echo
+			and (key_event.keycode == headlight_toggle_key or key_event.physical_keycode == headlight_toggle_key)
+		)
+	if toggle_pressed:
+		headlights_enabled = not headlights_enabled
+		_apply_headlight_state()
+		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
