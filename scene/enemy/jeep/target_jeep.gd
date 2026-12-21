@@ -27,6 +27,15 @@ enum RobotBehaviorState {
 @export var steer_response: float = 5.0 ## Wie schnell das Lenkrad einschlägt
 @export var throttle_acceleration: float = 6.5 ## Beschleunigung in Fahrtrichtung
 @export var brake_deceleration: float = 11.0 ## Bremsverzögerung vor Richtungs-/Gangwechsel
+@export var floor_align_speed: float = 10.0 ## Wie weich sich der Jeep an Hangneigungen anpasst
+
+@export_group("Hindernis-Ausweichen (Felsen)")
+@export var obstacle_avoidance_enabled: bool = true
+@export var obstacle_detect_distance: float = 4.8 ## Reichweite der Fühler-Raycasts in Metern
+@export var obstacle_whisker_angle_deg: float = 28.0 ## Öffnungswinkel der seitlichen Fühler
+@export var obstacle_avoid_strength: float = 2.2 ## Stärke der Ausweichlenkung
+@export var obstacle_ray_height: float = 0.42 ## Höhe der Fühler über dem Jeep-Bodenpunkt
+@export var obstacle_max_slope_dot: float = 0.65 ## Flächen steiler als dieser Normalen-Y-Wert gelten als Hindernis
 
 @export_group("Reaktion auf Roboter")
 @export var react_to_robot: bool = true
@@ -52,6 +61,7 @@ var _robot_state: RobotBehaviorState = RobotBehaviorState.ORBIT
 var _decision_timer: float = 0.0
 var _signed_speed: float = 0.0
 var _steer_angle: float = 0.0
+var _avoid_side_bias: float = 1.0
 
 @onready var jeep_model: Node3D = $JeepModel
 var anim_player: AnimationPlayer
@@ -74,7 +84,10 @@ func _init() -> void:
 	explosion_spark_size = 0.11
 
 func _on_enemy_ready() -> void:
+	floor_snap_length = 0.5
+	floor_max_angle = deg_to_rad(50.0)
 	_active_orbit_dir = -1.0 if orbit_direction < 0.0 else 1.0
+	_avoid_side_bias = _active_orbit_dir
 	_reset_decision_timer()
 	_find_robot()
 
@@ -223,6 +236,12 @@ func _physics_process(delta: float) -> void:
 			desired_speed_mag = minf(move_speed, dist_to_target * 2.5)
 
 	var car_forward := Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z).normalized()
+	if obstacle_avoidance_enabled and desired_speed_mag > 0.05 and desired_travel_dir.length_squared() > 0.001:
+		var probe_forward := -car_forward if want_reverse else car_forward
+		var avoid_result := _apply_obstacle_avoidance(desired_travel_dir, probe_forward, want_reverse)
+		desired_travel_dir = avoid_result["dir"]
+		want_reverse = avoid_result["reverse"]
+
 	var target_signed_speed := 0.0
 	var target_steer := 0.0
 	var max_steer_rad := deg_to_rad(max_steer_angle_deg)
@@ -248,7 +267,7 @@ func _physics_process(delta: float) -> void:
 
 	var safe_wheelbase := maxf(wheelbase, 0.25)
 	var yaw_rate := (_signed_speed / safe_wheelbase) * tan(_steer_angle)
-	rotate_y(yaw_rate * delta)
+	rotate_object_local(Vector3.UP, yaw_rate * delta)
 
 	var updated_forward := Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z).normalized()
 	velocity.x = updated_forward.x * _signed_speed
@@ -259,7 +278,81 @@ func _physics_process(delta: float) -> void:
 	global_position.x = clampf(global_position.x, -max_x, max_x)
 	global_position.z = clampf(global_position.z, -max_z, max_z)
 
+	_align_to_floor(delta)
 	_update_animation_state(absf(_signed_speed), _signed_speed < -0.05)
+
+func _cast_obstacle_ray(origin: Vector3, dir: Vector3, length: float, excludes: Array[RID]) -> float:
+	var space_state := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * length, collision_mask, excludes)
+	query.collide_with_areas = false
+	var hit := space_state.intersect_ray(query)
+	if hit.is_empty():
+		return 0.0
+	var hit_normal: Vector3 = hit["normal"]
+	if hit_normal.y > obstacle_max_slope_dot:
+		return 0.0
+	var hit_dist := origin.distance_to(hit["position"])
+	return clampf(1.0 - (hit_dist / maxf(length, 0.1)), 0.0, 1.0)
+
+func _apply_obstacle_avoidance(desired_dir: Vector3, probe_forward: Vector3, want_reverse: bool) -> Dictionary:
+	var excludes: Array[RID] = [get_rid()]
+	var robot := _find_robot()
+	if is_instance_valid(robot) and robot is CollisionObject3D:
+		excludes.append((robot as CollisionObject3D).get_rid())
+
+	var up_axis := global_transform.basis.y.normalized()
+	var origin := global_position + up_axis * obstacle_ray_height
+	var forward_3d := Vector3(probe_forward.x, 0.0, probe_forward.z).normalized()
+	var right_3d := forward_3d.cross(Vector3.UP).normalized()
+	var whisker_rad := deg_to_rad(obstacle_whisker_angle_deg)
+	var left_dir := forward_3d.rotated(Vector3.UP, whisker_rad)
+	var right_dir := forward_3d.rotated(Vector3.UP, -whisker_rad)
+
+	var ray_len := maxf(obstacle_detect_distance, 1.0)
+	var hit_center := _cast_obstacle_ray(origin, forward_3d, ray_len, excludes)
+	var hit_left := _cast_obstacle_ray(origin, left_dir, ray_len * 0.9, excludes)
+	var hit_right := _cast_obstacle_ray(origin, right_dir, ray_len * 0.9, excludes)
+
+	if hit_center <= 0.001 and hit_left <= 0.001 and hit_right <= 0.001:
+		return {"dir": desired_dir, "reverse": want_reverse}
+
+	# Wenn beim Rückwärtsfahren ein Felsen direkt im Rücken steht, vorwärts ausweichen
+	if want_reverse and hit_center > 0.65:
+		_robot_state = RobotBehaviorState.ORBIT
+		var escape_dir := (-forward_3d + right_3d * _avoid_side_bias).normalized()
+		return {"dir": escape_dir, "reverse": false}
+
+	var steer_side := _avoid_side_bias
+	if hit_left > hit_right + 0.08:
+		steer_side = 1.0
+		_avoid_side_bias = 1.0
+	elif hit_right > hit_left + 0.08:
+		steer_side = -1.0
+		_avoid_side_bias = -1.0
+
+	var urgency := maxf(hit_center, maxf(hit_left, hit_right))
+	var avoid_vec := right_3d * (steer_side * urgency * obstacle_avoid_strength)
+	var blended := (desired_dir.normalized() + avoid_vec).normalized()
+	return {"dir": blended, "reverse": want_reverse}
+
+func _align_to_floor(delta: float) -> void:
+	var target_normal := get_floor_normal() if is_on_floor() else Vector3.UP
+	if target_normal.length_squared() < 0.001:
+		target_normal = Vector3.UP
+	target_normal = target_normal.normalized()
+
+	var current_scale := scale
+	var current_basis := global_transform.basis.orthonormalized()
+	var forward := -current_basis.z
+	var right := forward.cross(target_normal)
+	if right.length_squared() < 0.0001:
+		return
+	right = right.normalized()
+	var aligned_forward := target_normal.cross(right).normalized()
+	var target_basis := Basis(right, target_normal, -aligned_forward).orthonormalized()
+
+	var weight := clampf(floor_align_speed * delta, 0.0, 1.0)
+	global_transform.basis = current_basis.slerp(target_basis, weight).scaled(current_scale)
 
 func _update_animation_state(horiz_speed: float, is_reversing: bool = false) -> void:
 	if not anim_player:

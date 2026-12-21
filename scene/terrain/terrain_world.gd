@@ -1,3 +1,4 @@
+@tool
 extends Node3D
 
 @export_group("Landschafts-Größe")
@@ -20,6 +21,7 @@ extends Node3D
 @onready var terrain_collision: CollisionShape3D = $TerrainBody/CollisionShape3D
 @onready var rocks_container: Node3D = $Rocks
 @onready var robot: CharacterBody3D = $Robot
+@onready var target_jeep: CharacterBody3D = get_node_or_null("TargetJeep")
 
 var _noise: FastNoiseLite
 
@@ -27,8 +29,12 @@ func _ready() -> void:
 	_setup_noise()
 	_generate_terrain()
 	_spawn_rocks()
-	if robot:
-		robot.position = Vector3(0.0, 0.2, 0.0)
+	if not Engine.is_editor_hint():
+		if robot:
+			robot.position = Vector3(0.0, 0.2, 0.0)
+		if target_jeep:
+			target_jeep.position.y = _get_height_at(target_jeep.position.x, target_jeep.position.z)
+			align_node_to_terrain(target_jeep, 1.0)
 
 func _setup_noise() -> void:
 	_noise = FastNoiseLite.new()
@@ -44,6 +50,36 @@ func _get_height_at(x: float, z: float) -> float:
 	edge_factor = smoothstep(0.0, 1.0, edge_factor)
 	var n := (_noise.get_noise_2d(x, z) + 1.0) * 0.5
 	return n * hill_height * edge_factor
+
+func align_node_to_terrain(target: Node3D, align_speed: float = 1.0) -> void:
+	var p := target.global_position
+	var eps := 0.35
+
+	var h_l := _get_height_at(p.x - eps, p.z)
+	var h_r := _get_height_at(p.x + eps, p.z)
+	var h_b := _get_height_at(p.x, p.z - eps)
+	var h_f := _get_height_at(p.x, p.z + eps)
+
+	var tangent_x := Vector3(eps * 2.0, h_r - h_l, 0.0)
+	var tangent_z := Vector3(0.0, h_f - h_b, eps * 2.0)
+	var floor_normal := tangent_z.cross(tangent_x).normalized()
+
+	var current_scale := target.scale
+	var current_basis := target.global_transform.basis.orthonormalized()
+	var forward := -current_basis.z
+	var right := forward.cross(floor_normal).normalized()
+	if right.length_squared() < 0.0001:
+		return
+	var aligned_forward := floor_normal.cross(right).normalized()
+	var target_basis := Basis(right, floor_normal, -aligned_forward).orthonormalized()
+
+	var blended_basis: Basis
+	if align_speed >= 1.0:
+		blended_basis = target_basis
+	else:
+		blended_basis = current_basis.slerp(target_basis, align_speed)
+
+	target.global_transform.basis = blended_basis.scaled(current_scale)
 
 func _generate_terrain() -> void:
 	var plane := PlaneMesh.new()
@@ -95,14 +131,12 @@ func _generate_terrain() -> void:
 	terrain_collision.shape = final_mesh.create_trimesh_shape()
 
 func _spawn_rocks() -> void:
-	# Alte Felsen entfernen, falls vorhanden
 	for child in rocks_container.get_children():
 		child.queue_free()
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed + 100
 
-	# 3 verschiedene kantige Low-Poly-Felsformen vorab erzeugen
 	var rock_variants: Array[ArrayMesh] = []
 	var collision_variants: Array[ConvexPolygonShape3D] = []
 	for v_idx in range(3):
@@ -124,7 +158,6 @@ func _spawn_rocks() -> void:
 		var rx := rng.randf_range(-half_limit, half_limit)
 		var rz := rng.randf_range(-half_limit, half_limit)
 
-		# Startzone freihalten
 		if Vector2(rx, rz).length() < rock_clear_radius:
 			continue
 
@@ -139,7 +172,6 @@ func _spawn_rocks() -> void:
 
 		var rock_body := StaticBody3D.new()
 		rock_body.name = "Rock_%d" % placed
-		# Leicht im Boden versenken, damit kein Felsen am Hang schwebt
 		rock_body.position = Vector3(rx, ry - 0.15 * rock_scale.y, rz)
 		rock_body.rotation = Vector3(
 			rng.randf_range(-0.15, 0.15),
@@ -178,10 +210,8 @@ func _create_procedural_rock_mesh(rock_seed: int) -> ArrayMesh:
 
 	for i in range(verts.size()):
 		var v := verts[i]
-		# Nach Position im Raum verformen (damit doppelte Vertices an UV-Nähten zusammenbleiben!)
 		var n := rock_noise.get_noise_3dv(v * 1.8)
 		v *= (0.85 + n * 0.35)
-		# Unterseite etwas abflachen
 		if v.y < 0.0:
 			v.y *= 0.55
 		verts[i] = v
@@ -190,7 +220,6 @@ func _create_procedural_rock_mesh(rock_seed: int) -> ArrayMesh:
 	var raw_mesh := ArrayMesh.new()
 	raw_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
-	# Flat-Shading-Look durch De-Indexing und Neuberechnung der Flächen-Normalen
 	var flat_st := SurfaceTool.new()
 	flat_st.create_from(raw_mesh, 0)
 	flat_st.deindex()

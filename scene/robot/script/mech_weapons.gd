@@ -138,7 +138,7 @@ func try_fire_autocannon(
 		"traveled": 0.0
 	})
 
-func _fire_missile_salvo(owner_body: CharacterBody3D, torso_yaw: float, head_height: float, target_node: Node3D) -> void:
+func _fire_missile_salvo(owner_body: CharacterBody3D, torso_yaw: float, head_height: float, target_node) -> void:
 	is_firing_salvo = true
 	missile_cooldown_timer = missile_cooldown
 
@@ -153,11 +153,13 @@ func _fire_missile_salvo(owner_body: CharacterBody3D, torso_yaw: float, head_hei
 		var spawn_pos := owner_body.global_position + Vector3.UP * (head_height + 0.12) + right * (side * 0.42) + forward * 0.25
 		var launch_dir := (forward + right * (side * randf_range(0.08, 0.22)) + Vector3.UP * randf_range(0.12, 0.26)).normalized()
 
+		var safe_target: Node3D = target_node as Node3D if (is_instance_valid(target_node) and target_node is Node3D) else null
+
 		var missile := HomingMissileScript.new()
 		owner_body.get_parent().add_child(missile)
 		missile.global_position = spawn_pos
 		missile.look_at(spawn_pos + launch_dir, Vector3.UP)
-		missile.setup(target_node, owner_body.get_rid(), missile_damage, missile_speed, missile_turn_rate, launch_dir)
+		missile.setup(safe_target, owner_body.get_rid(), missile_damage, missile_speed, missile_turn_rate, launch_dir)
 
 		if i < missile_salvo_count - 1:
 			await owner_body.get_tree().create_timer(missile_salvo_interval).timeout

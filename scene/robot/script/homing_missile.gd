@@ -16,8 +16,8 @@ var _last_target_pos: Vector3 = Vector3.ZERO
 var _has_last_pos: bool = false
 var _smoke_trail: CPUParticles3D = null
 
-func setup(p_target: Node3D, p_shooter_rid: RID, p_damage: float, p_speed: float, p_turn_rate: float, initial_dir: Vector3) -> void:
-	target = p_target
+func setup(p_target, p_shooter_rid: RID, p_damage: float, p_speed: float, p_turn_rate: float, initial_dir: Vector3) -> void:
+	target = p_target as Node3D if (is_instance_valid(p_target) and p_target is Node3D) else null
 	shooter_rid = p_shooter_rid
 	damage = p_damage
 	speed = p_speed
@@ -215,7 +215,7 @@ func _find_drone(obj: Object) -> Node:
 		return null
 	var curr: Node = obj
 	while curr:
-		if curr.is_in_group("target_drones") or curr.has_method("take_damage"):
+		if curr is EnemyBase or curr.is_in_group("enemies") or curr.is_in_group("target_drones") or curr.has_method("take_damage"):
 			return curr
 		curr = curr.get_parent()
 	return null
