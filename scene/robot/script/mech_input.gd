@@ -29,6 +29,7 @@ var throttle: float = 0.0
 var turn_input: float = 0.0
 var torso_input: float = 0.0
 var torso_pitch_input: float = 0.0
+var mouse_torso_pitch_delta: float = 0.0
 var aim_disc_pos: Vector2 = Vector2.ZERO
 var is_using_hotas_aim: bool = false
 var is_using_hotas_throttle: bool = false
@@ -41,6 +42,7 @@ func handle_unhandled_input(event: InputEvent, _autocannon_mode: bool, _clamp_au
 		hotas_aim_velocity = Vector2.ZERO
 		aim_disc_pos = Vector2.ZERO
 		time_since_mouse_move = 0.0
+		mouse_torso_pitch_delta += -event.relative.y * mouse_aim_sensitivity
 
 	if event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -72,6 +74,11 @@ func handle_unhandled_input(event: InputEvent, _autocannon_mode: bool, _clamp_au
 
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func consume_mouse_torso_pitch() -> float:
+	var value := mouse_torso_pitch_delta
+	mouse_torso_pitch_delta = 0.0
+	return value
 
 func reset_throttle() -> void:
 	is_using_hotas_throttle = false

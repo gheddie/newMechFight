@@ -410,6 +410,13 @@ func _physics_process(delta: float) -> void:
 	var lock_enabled := (not is_overheated and weapons.current_mode == MechWeaponsScript.WeaponMode.MISSILES)
 	targeting.update_targeting(delta, self, active_camera, torso_yaw, Vector2.ZERO, lock_enabled, torso_pitch)
 	_handle_rudder_target_switch()
+	if hud.has_method("set_autocannon_hit_diamond"):
+		var show_hit_diamond := (
+			not is_overheated
+			and weapons.current_mode == MechWeaponsScript.WeaponMode.AUTOCANNON
+			and is_instance_valid(targeting.hovered_drone)
+		)
+		hud.set_autocannon_hit_diamond(show_hit_diamond)
 	_push_hud_telemetry(signed_speed)
 
 	var nodes_before := _collect_scene_nodes()
@@ -576,16 +583,28 @@ func _cancel_torso_center_tween() -> void:
 	is_centering_torso = false
 
 func _update_torso(delta: float) -> void:
-	if is_centering_torso or is_overheated:
+	if is_overheated:
+		input_ctrl.consume_mouse_torso_pitch()
 		return
+
+	var mouse_pitch_delta := input_ctrl.consume_mouse_torso_pitch()
+	if is_centering_torso:
+		if not is_zero_approx(mouse_pitch_delta):
+			_cancel_torso_center_tween()
+		else:
+			return
+
+	var min_pitch := -deg_to_rad(max_torso_forward_pitch_deg)
+	var max_pitch := deg_to_rad(max_torso_backward_pitch_deg)
+
+	if absf(input_ctrl.torso_pitch_input) > 0.01:
+		torso_pitch = clampf(torso_pitch + input_ctrl.torso_pitch_input * torso_pitch_speed * delta, min_pitch, max_pitch)
+	elif not is_zero_approx(mouse_pitch_delta):
+		torso_pitch = clampf(torso_pitch + mouse_pitch_delta, min_pitch, max_pitch)
 
 	if absf(input_ctrl.torso_input) > 0.01:
 		var max_rad := deg_to_rad(max_torso_angle_deg)
 		torso_yaw = clampf(torso_yaw + input_ctrl.torso_input * torso_turn_speed * delta, -max_rad, max_rad)
-	if absf(input_ctrl.torso_pitch_input) > 0.01:
-		var min_pitch := -deg_to_rad(max_torso_forward_pitch_deg)
-		var max_pitch := deg_to_rad(max_torso_backward_pitch_deg)
-		torso_pitch = clampf(torso_pitch + input_ctrl.torso_pitch_input * torso_pitch_speed * delta, min_pitch, max_pitch)
 
 func _clamp_autocannon_aim() -> void:
 	input_ctrl.aim_disc_pos = Vector2.ZERO

@@ -66,7 +66,6 @@ func clear_lock() -> void:
 	locked_targets.clear()
 	locked_screen_pos = Vector2(-1.0, -1.0)
 	locked_screen_positions = PackedVector2Array()
-	hovered_drone = null
 	lock_progress = 0.0
 	is_aiming_at_drone = false
 
@@ -147,6 +146,7 @@ func update_targeting(
 	lock_enabled: bool,
 	torso_pitch: float = 0.0
 ) -> void:
+	hovered_drone = null
 	aim_screen_pos = Vector2(-1.0, -1.0)
 	locked_screen_pos = Vector2(-1.0, -1.0)
 	locked_screen_positions = PackedVector2Array()
@@ -177,6 +177,10 @@ func update_targeting(
 		var aim_query := PhysicsRayQueryParameters3D.create(aim_origin, aim_origin + aim_dir * aim_range)
 		aim_query.exclude = exclude
 		var hit := space_state.intersect_ray(aim_query)
+		if hit:
+			var candidate := get_drone_root(hit.get("collider"))
+			if candidate and not ("is_destroyed" in candidate and candidate.get("is_destroyed")):
+				hovered_drone = candidate
 		var target_world_pos: Vector3 = hit["position"] if hit else disc_point
 		aim_dist = aim_origin.distance_to(target_world_pos)
 		current_target_world_pos = target_world_pos

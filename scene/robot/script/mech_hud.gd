@@ -13,6 +13,9 @@ extends CanvasLayer
 @export var compass_height: float = 44.0
 @export var visible_fov_deg: float = 140.0
 
+@export_group("Schnellfeuer-Trefferindikator")
+@export var autocannon_indicator_spin_speed: float = 2.8 ## Rotationsgeschwindigkeit in rad/s
+
 var draw_control: Control
 var leg_heading_deg: float = 0.0
 var torso_yaw_deg: float = 0.0
@@ -24,6 +27,8 @@ var crosshair_screen_pos: Vector2 = Vector2(-1.0, -1.0)
 var target_distance: float = -1.0
 var target_locked: bool = false
 var lock_progress: float = 0.0
+var show_autocannon_hit_diamond: bool = false
+var autocannon_indicator_angle: float = 0.0
 var locked_target_screen_pos: Vector2 = Vector2(-1.0, -1.0)
 var locked_target_screen_positions: PackedVector2Array = PackedVector2Array()
 
@@ -34,6 +39,14 @@ func _ready() -> void:
 	draw_control.draw.connect(_on_draw_hud)
 	add_child(draw_control)
 
+func _process(delta: float) -> void:
+	if show_autocannon_hit_diamond:
+		autocannon_indicator_angle = fmod(autocannon_indicator_angle + autocannon_indicator_spin_speed * delta, TAU)
+		if draw_control:
+			draw_control.queue_redraw()
+	else:
+		autocannon_indicator_angle = 0.0
+
 func set_target_locked(locked: bool) -> void:
 	if target_locked != locked:
 		target_locked = locked
@@ -42,6 +55,14 @@ func set_target_locked(locked: bool) -> void:
 
 func set_lock_progress(progress: float) -> void:
 	lock_progress = clampf(progress, 0.0, 1.0)
+
+func set_autocannon_hit_diamond(active: bool) -> void:
+	if show_autocannon_hit_diamond != active:
+		show_autocannon_hit_diamond = active
+		if not active:
+			autocannon_indicator_angle = 0.0
+		if draw_control:
+			draw_control.queue_redraw()
 
 func set_locked_target_screen_pos(pos: Vector2) -> void:
 	locked_target_screen_pos = pos
@@ -125,6 +146,16 @@ func _draw_crosshair(aim_pos: Vector2, font: Font) -> void:
 	_draw_outlined_line(aim_pos + Vector2(0, gap), aim_pos + Vector2(0, gap + line_len * 0.7), active_col, 1.8)
 	draw_control.draw_circle(aim_pos, 3.2, Color(0.02, 0.05, 0.07, 0.9))
 	draw_control.draw_circle(aim_pos, 2.0, active_col if (target_locked or is_locking) else secondary_color)
+
+	if show_autocannon_hit_diamond:
+		# 75 % des inneren Fadenkreuz-Radius (gap + line_len = 28.0 -> 21.0)
+		var r := (gap + line_len) * 0.75
+		var base_angle := -PI * 0.5 + autocannon_indicator_angle
+		var pts: Array[Vector2] = []
+		for i in range(4):
+			pts.append(aim_pos + Vector2.from_angle(base_angle + i * PI * 0.5) * r)
+		for i in range(4):
+			_draw_outlined_line(pts[i], pts[(i + 1) % 4], crosshair_locked_color, 1.8)
 
 	# Äußere Ziel-Klammern (Brackets)
 	var tl := aim_pos + Vector2(-cur_bw, -cur_bh)
