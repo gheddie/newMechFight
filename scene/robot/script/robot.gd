@@ -126,7 +126,12 @@ var _head_bone_idx: int = -1
 var _upper_arm_l_bone_idx: int = -1
 var _upper_arm_r_bone_idx: int = -1
 var _torso_smoke: CPUParticles3D = null
+var _headlight_mount_spine: Node3D = null
+var _headlight_rig: Node3D = null
+var _headlight_spine_transform: Transform3D = Transform3D.IDENTITY
+var _headlight_cockpit_transform: Transform3D = Transform3D.IDENTITY
 var _headlights: Array[SpotLight3D] = []
+var _headlight_meshes: Array[MeshInstance3D] = []
 var _headlight_lens_mats: Array[StandardMaterial3D] = []
 var _heat_ui_layer: CanvasLayer
 var _heat_bar: ProgressBar
@@ -176,6 +181,7 @@ func _ready() -> void:
 
 	_setup_torso_smoke()
 	_setup_chest_headlights()
+	_apply_camera_mode()
 	_setup_heat_ui()
 	_update_heat_ui()
 
@@ -238,13 +244,21 @@ func _setup_torso_smoke() -> void:
 	smoke_parent.add_child(_torso_smoke)
 
 func _setup_chest_headlights() -> void:
-	var mount_parent: Node3D = mech_model
+	_headlight_mount_spine = mech_model
 	if animator.skeleton and animator.skeleton.find_bone("Spine") != -1:
 		var spine_att := BoneAttachment3D.new()
 		spine_att.name = "ChestHeadlightsAttachment"
 		spine_att.bone_name = "Spine"
 		animator.skeleton.add_child(spine_att)
-		mount_parent = spine_att
+		_headlight_mount_spine = spine_att
+
+	_headlight_rig = Node3D.new()
+	_headlight_rig.name = "HeadlightRig"
+	_headlight_mount_spine.add_child(_headlight_rig)
+
+	_headlight_spine_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-4.0)) * Basis(Vector3.UP, PI), Vector3.ZERO)
+	_headlight_cockpit_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-4.0)), Vector3(0.0, -0.49, -0.43))
+	_headlight_rig.transform = _headlight_spine_transform
 
 	var housing_mesh := CylinderMesh.new()
 	housing_mesh.top_radius = 0.036
@@ -267,9 +281,8 @@ func _setup_chest_headlights() -> void:
 	for i in headlight_offsets.size():
 		var fixture := Node3D.new()
 		fixture.name = "Headlight_%d" % (i + 1)
-		fixture.position = headlight_offsets[i]
-		fixture.rotation = Vector3(deg_to_rad(-4.0), PI, 0.0)
-		mount_parent.add_child(fixture)
+		fixture.position = Vector3(-headlight_offsets[i].x, headlight_offsets[i].y, -headlight_offsets[i].z)
+		_headlight_rig.add_child(fixture)
 
 		var housing := MeshInstance3D.new()
 		housing.mesh = housing_mesh
@@ -277,6 +290,7 @@ func _setup_chest_headlights() -> void:
 		housing.position.z = 0.015
 		housing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		fixture.add_child(housing)
+		_headlight_meshes.append(housing)
 
 		var lens_mat := StandardMaterial3D.new()
 		lens_mat.albedo_color = headlight_color
@@ -292,6 +306,7 @@ func _setup_chest_headlights() -> void:
 		lens.position.z = -0.012
 		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		fixture.add_child(lens)
+		_headlight_meshes.append(lens)
 
 		var spot := SpotLight3D.new()
 		spot.name = "SpotLight"
@@ -706,9 +721,26 @@ func _update_cockpit_step_bob(delta: float, signed_speed: float) -> void:
 	cockpit_bob_offset = cockpit_bob_offset.lerp(target_offset, blend)
 	cockpit_bob_roll = lerpf(cockpit_bob_roll, target_roll, blend)
 
+func _set_mech_meshes_visible(node: Node, should_show: bool) -> void:
+	if node.name == "ChestHeadlightsAttachment":
+		return
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).visible = should_show
+	for child in node.get_children():
+		_set_mech_meshes_visible(child, should_show)
+
 func _apply_camera_mode() -> void:
 	cockpit.visible = is_cockpit_view
-	mech_model.visible = not is_cockpit_view
+	mech_model.visible = true
+	_set_mech_meshes_visible(mech_model, not is_cockpit_view)
+	for mesh in _headlight_meshes:
+		if is_instance_valid(mesh):
+			mesh.visible = not is_cockpit_view
+	if is_instance_valid(_headlight_rig):
+		var target_parent: Node3D = camera_pivot if is_cockpit_view else _headlight_mount_spine
+		if _headlight_rig.get_parent() != target_parent:
+			_headlight_rig.reparent(target_parent, false)
+		_headlight_rig.transform = _headlight_cockpit_transform if is_cockpit_view else _headlight_spine_transform
 	camera.current = not is_cockpit_view
 	cockpit_camera.current = is_cockpit_view
 	active_camera = cockpit_camera if is_cockpit_view else camera

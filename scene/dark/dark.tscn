@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/robot/robot.tscn" id="1_dohnd"]
 [ext_resource type="PackedScene" uid="uid://c1p4tkueu102p" path="res://scene/asset/bcu/bcu.tscn" id="2_x6urs"]
+[ext_resource type="PackedScene" uid="uid://c5co74nwn861d" path="res://scene/asset/door/door.tscn" id="3_geore"]
 
 [sub_resource type="Environment" id="Environment_dark"]
 background_mode = 1
@@ -15,21 +16,20 @@ fog_enabled = true
 fog_light_color = Color(0.015, 0.02, 0.03, 1)
 fog_density = 0.025
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_room"]
-albedo_color = Color(0.18, 0.19, 0.21, 1)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0, 0, 0, 1)
 roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+material = SubResource("StandardMaterial3D_floor")
+size = Vector2(100, 100)
+
+[sub_resource type="WorldBoundaryShape3D" id="WorldBoundaryShape3D_floor"]
 
 [node name="Dark" type="Node3D" unique_id=1837505053]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1089283688]
 environment = SubResource("Environment_dark")
-
-[node name="Room" type="CSGBox3D" parent="." unique_id=1862839594]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
-use_collision = true
-flip_faces = true
-size = Vector3(40, 12, 40)
-material = SubResource("StandardMaterial3D_room")
 
 [node name="CeilingLight" type="OmniLight3D" parent="." unique_id=108629248]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10.8, 0)
@@ -45,24 +45,52 @@ current = true
 fov = 72.0
 far = 120.0
 
+[node name="Floor" type="StaticBody3D" parent="." unique_id=1942857103]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Floor" unique_id=1648291042]
+mesh = SubResource("PlaneMesh_floor")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor" unique_id=1274918305]
+shape = SubResource("WorldBoundaryShape3D_floor")
+
 [node name="Robot" parent="." unique_id=974499659 instance=ExtResource("1_dohnd")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4.7683716e-07)
 
 [node name="BCU1" parent="." unique_id=340201708 instance=ExtResource("2_x6urs")]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.8412385, 0.9499998, -0.031326294)
-
-[node name="BCU2" parent="." unique_id=1019219087 instance=ExtResource("2_x6urs")]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 4.1587615, 0.9499998, -0.031326294)
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.0412385, 0.9499998, -2.1313262)
 
 [node name="BCU3" parent="." unique_id=1373993153 instance=ExtResource("2_x6urs")]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.8412385, 0.9499998, -3.0313263)
-
-[node name="BCU4" parent="." unique_id=466232085 instance=ExtResource("2_x6urs")]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 4.1587615, 0.9499998, -3.0313263)
-visible = false
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.0412385, 0.9499998, -4.331326)
 
 [node name="BCU5" parent="." unique_id=277394254 instance=ExtResource("2_x6urs")]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.8412385, 0.9499998, -6.0313263)
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.0412385, 0.9499998, -6.5313263)
 
-[node name="BCU6" parent="." unique_id=1933167992 instance=ExtResource("2_x6urs")]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 4.1587615, 0.9499998, -6.0313263)
+[node name="Door" parent="." unique_id=840764590 instance=ExtResource("3_geore")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0, 0, -7.6000004)
+
+[node name="BCU2" parent="." unique_id=1459877224 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.0412385, 0.9499998, -8.731326)
+
+[node name="BCU4" parent="." unique_id=791999118 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.0412385, 0.9499998, -10.931326)
+
+[node name="BCU6" parent="." unique_id=565837912 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.0412385, 0.9499998, -13.131327)
+
+[node name="BCU7" parent="." unique_id=1451655932 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.0587616, 0.9499998, -2.1313262)
+
+[node name="BCU8" parent="." unique_id=1269630753 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.0587616, 0.9499998, -4.331326)
+
+[node name="BCU9" parent="." unique_id=549752115 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.0587616, 0.9499998, -6.5313263)
+
+[node name="BCU10" parent="." unique_id=138673026 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.0587616, 0.9499998, -8.731326)
+
+[node name="BCU11" parent="." unique_id=1060208697 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.0587616, 0.9499998, -10.931326)
+
+[node name="BCU12" parent="." unique_id=388781341 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.0587616, 0.9499998, -13.131327)

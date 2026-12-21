@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://c5co74nwn861d"]
+
+[ext_resource type="PackedScene" uid="uid://dm0hlyldqv0j3" path="res://scene/asset/door/door.gltf" id="1_5jm8u"]
+
+[node name="Door" type="Node3D" unique_id=840764590]
+
+[node name="door" parent="." unique_id=1393622839 instance=ExtResource("1_5jm8u")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.042251825, 0, -0.0036576316)
