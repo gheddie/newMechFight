@@ -26,6 +26,8 @@ enum EnemyCategory {
 @export var explosion_radius: float = 0.35
 @export var explosion_scale_multiplier: float = 3.4
 @export var explosion_duration: float = 0.32
+@export var explosion_start_color: Color = Color(1.0, 0.95, 0.72, 0.95)
+@export var explosion_end_color: Color = Color(0.22, 0.22, 0.24, 0.0)
 @export var explosion_particle_amount: int = 24
 @export var explosion_particle_lifetime: float = 0.55
 @export var explosion_particle_speed_min: float = 3.5
@@ -212,7 +214,7 @@ func _spawn_explosion() -> void:
 	var fb_mat := StandardMaterial3D.new()
 	fb_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fb_mat.albedo_color = Color(1.0, 0.65, 0.15, 0.95)
+	fb_mat.albedo_color = explosion_start_color
 	fireball.material_override = fb_mat
 
 	root.add_child(fireball)
@@ -221,11 +223,11 @@ func _spawn_explosion() -> void:
 	var tween := fireball.create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(fireball, "scale", Vector3.ONE * explosion_scale_multiplier, explosion_duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(fb_mat, "albedo_color", Color(1.0, 0.2, 0.05, 0.0), explosion_duration)
+	tween.tween_property(fb_mat, "albedo_color", explosion_end_color, explosion_duration)
 	tween.chain().tween_callback(fireball.queue_free)
 
 	var particles := CPUParticles3D.new()
-	particles.emitting = true
+	particles.emitting = false
 	particles.one_shot = true
 	particles.explosiveness = 1.0
 	particles.amount = explosion_particle_amount
@@ -248,6 +250,8 @@ func _spawn_explosion() -> void:
 
 	root.add_child(particles)
 	particles.global_position = pos
+	particles.restart()
+	particles.emitting = true
 
 	particles.get_tree().create_timer(explosion_particle_lifetime + 0.25).timeout.connect(func():
 		if is_instance_valid(particles):
