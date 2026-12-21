@@ -14,7 +14,15 @@ size = Vector3(2.2, 1.9, 1.9)
 shape = SubResource("BoxShape3D_bcu")
 
 [node name="Fan1" parent="." unique_id=1282914410 instance=ExtResource("2_66mof")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.006583214, 0, 0.88436675)
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.39999998, 0.40658322, 0, 0.8990147)
 
-[node name="Fan2" parent="." unique_id=2130301017 instance=ExtResource("2_66mof")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.006583214, 0, -0.9156333)
+[node name="Fan2" parent="." unique_id=1311592510 instance=ExtResource("2_66mof")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.39999998, -0.3934168, 0, 0.8990147)
+
+[node name="Fan3" parent="." unique_id=1844761885 instance=ExtResource("2_66mof")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.39999998, 0.40658322, 0, -0.90098536)
+
+[node name="Fan4" parent="." unique_id=1349451074 instance=ExtResource("2_66mof")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.39999998, -0.3934168, 0, -0.90098536)
+
+[editable path="BCU"]

@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" uid="uid://dckm6whe3kjx3" path="res://scene/enemy/drone/target_drone.tscn" id="3_gdi2y"]
 [ext_resource type="PackedScene" uid="uid://4cyff68rxt41" path="res://scene/enemy/jeep/target_jeep.tscn" id="4_a2v5f"]
 [ext_resource type="PackedScene" uid="uid://c1p4tkueu102p" path="res://scene/asset/bcu/bcu.tscn" id="5_606ex"]
+[ext_resource type="PackedScene" uid="uid://blwmc4jckbrxl" path="res://scene/asset/fan/Fan.tscn" id="6_vehno"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
@@ -61,3 +62,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.7155447, 0.95000005, -2.803
 
 [node name="BCU2" parent="." unique_id=2123939169 instance=ExtResource("5_606ex")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.7155447, 0.95000005, -4.803106)
+
+[node name="Fan" parent="." unique_id=1282914410 instance=ExtResource("6_vehno")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.991941, 0.5999998, -4.6495867)

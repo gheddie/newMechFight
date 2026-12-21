@@ -373,7 +373,8 @@
 						"NORMAL":9,
 						"TEXCOORD_0":10
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -386,7 +387,8 @@
 						"NORMAL":13,
 						"TEXCOORD_0":14
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -399,7 +401,8 @@
 						"NORMAL":16,
 						"TEXCOORD_0":17
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -412,7 +415,8 @@
 						"NORMAL":19,
 						"TEXCOORD_0":20
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -425,7 +429,8 @@
 						"NORMAL":22,
 						"TEXCOORD_0":23
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -438,7 +443,8 @@
 						"NORMAL":25,
 						"TEXCOORD_0":26
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -451,7 +457,8 @@
 						"NORMAL":28,
 						"TEXCOORD_0":29
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -464,7 +471,8 @@
 						"NORMAL":31,
 						"TEXCOORD_0":32
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -477,7 +485,8 @@
 						"NORMAL":34,
 						"TEXCOORD_0":35
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -490,7 +499,8 @@
 						"NORMAL":37,
 						"TEXCOORD_0":38
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -503,7 +513,8 @@
 						"NORMAL":40,
 						"TEXCOORD_0":41
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -516,7 +527,8 @@
 						"NORMAL":43,
 						"TEXCOORD_0":44
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -529,7 +541,8 @@
 						"NORMAL":46,
 						"TEXCOORD_0":47
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -542,7 +555,8 @@
 						"NORMAL":49,
 						"TEXCOORD_0":50
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -555,7 +569,8 @@
 						"NORMAL":52,
 						"TEXCOORD_0":53
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -568,7 +583,8 @@
 						"NORMAL":55,
 						"TEXCOORD_0":56
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -581,7 +597,8 @@
 						"NORMAL":58,
 						"TEXCOORD_0":59
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		},
@@ -594,7 +611,8 @@
 						"NORMAL":61,
 						"TEXCOORD_0":62
 					},
-					"indices":11
+					"indices":11,
+					"material":0
 				}
 			]
 		}
