@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://dvqf32t55peat"]
+
+[ext_resource type="PackedScene" uid="uid://d30m6gv1yu72k" path="res://scene/asset/BCU.gltf" id="1_xewio"]
+
+[node name="Bcu" type="StaticBody3D" unique_id=340201708]
+
+[node name="BCU" parent="." unique_id=72428645 instance=ExtResource("1_xewio")]
