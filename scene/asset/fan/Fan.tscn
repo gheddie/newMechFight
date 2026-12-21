@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://blwmc4jckbrxl"]
+
+[ext_resource type="PackedScene" uid="uid://dc8k7nsnkgplp" path="res://scene/asset/fan/Fan.gltf" id="1_83a37"]
+[ext_resource type="Script" uid="uid://cdcg4xapj2yxt" path="res://scene/asset/fan/fan.gd" id="1_dicjl"]
+
+[node name="Fan" type="Node3D" unique_id=1282914410]
+script = ExtResource("1_dicjl")
+
+[node name="Fan" parent="." unique_id=2066718026 instance=ExtResource("1_83a37")]
+
+[editable path="Fan"]

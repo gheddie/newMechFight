@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bgnqwksqcsodn"
-path="res://.godot/imported/BCU.blend-e6d3520d3775fb782e86434b0d4d41de.scn"
+uid="uid://bxnoc5d440p57"
+path="res://.godot/imported/BCU.gltf-4bbe5281d632cecf50690ba7641d5b14.scn"
 
 [deps]
 
-source_file="res://scene/asset/BCU.blend"
-dest_files=["res://.godot/imported/BCU.blend-e6d3520d3775fb782e86434b0d4d41de.scn"]
+source_file="res://scene/asset/bcu/BCU.gltf"
+dest_files=["res://.godot/imported/BCU.gltf-4bbe5281d632cecf50690ba7641d5b14.scn"]
 
 [params]
 
@@ -41,24 +41,6 @@ materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
 _subresources={}
-blender/nodes/visible=0
-blender/nodes/active_collection_only=false
-blender/nodes/punctual_lights=true
-blender/nodes/cameras=true
-blender/nodes/custom_properties=true
-blender/nodes/modifiers=1
-blender/meshes/vertex_colors=1
-blender/meshes/uvs=true
-blender/meshes/normals=true
-blender/meshes/export_geometry_nodes_instances=false
-blender/meshes/gpu_instances=false
-blender/meshes/tangents=true
-blender/meshes/skins=2
-blender/meshes/export_bones_deforming_mesh_only=false
-blender/materials/unpack_enabled=true
-blender/materials/export_materials=1
-blender/animation/limit_playback=true
-blender/animation/always_sample=true
-blender/animation/group_tracks=true
 gltf/naming_version=2
+gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
