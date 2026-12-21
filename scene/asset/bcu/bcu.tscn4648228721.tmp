@@ -1,0 +1,30 @@
+[gd_scene format=3 uid="uid://c1p4tkueu102p"]
+
+[ext_resource type="Script" uid="uid://btb8aoj88b2lm" path="res://scene/asset/bcu/bcu.gd" id="1_4eo3c"]
+[ext_resource type="PackedScene" uid="uid://bxnoc5d440p57" path="res://scene/asset/bcu/BCU.gltf" id="1_w38lm"]
+[ext_resource type="PackedScene" uid="uid://blwmc4jckbrxl" path="res://scene/asset/fan/Fan.tscn" id="2_66mof"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_bcu"]
+size = Vector3(2.2, 1.9, 1.9)
+
+[node name="Bcu" type="StaticBody3D" unique_id=340201708]
+script = ExtResource("1_4eo3c")
+
+[node name="BCU" parent="." unique_id=1101763785 instance=ExtResource("1_w38lm")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=184729301]
+shape = SubResource("BoxShape3D_bcu")
+
+[node name="Fan1" parent="." unique_id=1282914410 instance=ExtResource("2_66mof")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.39999998, 0.40658322, 0, 0.8990147)
+
+[node name="Fan2" parent="." unique_id=1311592510 instance=ExtResource("2_66mof")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.39999998, -0.3934168, 0, 0.8990147)
+
+[node name="Fan3" parent="." unique_id=1844761885 instance=ExtResource("2_66mof")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.39999998, 0.40658322, 0, -0.90098536)
+
+[node name="Fan4" parent="." unique_id=1349451074 instance=ExtResource("2_66mof")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.39999998, -0.3934168, 0, -0.90098536)
+
+[editable path="BCU"]

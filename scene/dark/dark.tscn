@@ -1,0 +1,67 @@
+[gd_scene format=3 uid="uid://cn11sa6ptm5tr"]
+
+[ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/robot/robot.tscn" id="1_dohnd"]
+[ext_resource type="PackedScene" uid="uid://c1p4tkueu102p" path="res://scene/asset/bcu/bcu.tscn" id="2_x6urs"]
+
+[sub_resource type="Environment" id="Environment_dark"]
+background_mode = 1
+background_color = Color(0.01, 0.01, 0.015, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.04, 0.05, 0.08, 1)
+ambient_light_energy = 0.2
+tonemap_mode = 2
+ssao_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.015, 0.02, 0.03, 1)
+fog_density = 0.025
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_room"]
+albedo_color = Color(0.18, 0.19, 0.21, 1)
+roughness = 0.85
+
+[node name="Dark" type="Node3D" unique_id=1837505053]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1089283688]
+environment = SubResource("Environment_dark")
+
+[node name="Room" type="CSGBox3D" parent="." unique_id=1862839594]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
+use_collision = true
+flip_faces = true
+size = Vector3(40, 12, 40)
+material = SubResource("StandardMaterial3D_room")
+
+[node name="CeilingLight" type="OmniLight3D" parent="." unique_id=108629248]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 10.8, 0)
+light_color = Color(1, 0.84, 0.65, 1)
+light_energy = 4.5
+shadow_enabled = true
+omni_range = 22.0
+omni_attenuation = 1.4
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=2100752581]
+transform = Transform3D(1, 0, 0, 0, 0.996195, 0.087156, 0, -0.087156, 0.996195, 0, 1.7, 17.5)
+current = true
+fov = 72.0
+far = 120.0
+
+[node name="Robot" parent="." unique_id=974499659 instance=ExtResource("1_dohnd")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4.7683716e-07)
+
+[node name="BCU1" parent="." unique_id=340201708 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.8412385, 0.9499998, -0.031326294)
+
+[node name="BCU2" parent="." unique_id=1019219087 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 4.1587615, 0.9499998, -0.031326294)
+
+[node name="BCU3" parent="." unique_id=1373993153 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.8412385, 0.9499998, -3.0313263)
+
+[node name="BCU4" parent="." unique_id=466232085 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 4.1587615, 0.9499998, -3.0313263)
+
+[node name="BCU5" parent="." unique_id=277394254 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3.8412385, 0.9499998, -6.0313263)
+
+[node name="BCU6" parent="." unique_id=1933167992 instance=ExtResource("2_x6urs")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 4.1587615, 0.9499998, -6.0313263)
