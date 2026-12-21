@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/robot/robot.tscn" id="1_robot"]
 [ext_resource type="PackedScene" uid="uid://dckm6whe3kjx3" path="res://scene/enemy/drone/target_drone.tscn" id="3_gdi2y"]
 [ext_resource type="PackedScene" uid="uid://4cyff68rxt41" path="res://scene/enemy/jeep/target_jeep.tscn" id="4_a2v5f"]
+[ext_resource type="PackedScene" uid="uid://c1p4tkueu102p" path="res://scene/asset/bcu.tscn" id="5_606ex"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
@@ -54,3 +55,9 @@ text = "+ Drohne spawnen"
 
 [node name="TargetJeep" parent="." unique_id=1511527349 instance=ExtResource("4_a2v5f")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.8645144, 0, -10.1255455)
+
+[node name="BCU1" parent="." unique_id=340201708 instance=ExtResource("5_606ex")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.7155447, 0.95000005, -2.8031058)
+
+[node name="BCU2" parent="." unique_id=2123939169 instance=ExtResource("5_606ex")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.7155447, 0.95000005, -4.803106)
