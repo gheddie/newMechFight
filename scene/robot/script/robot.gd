@@ -68,12 +68,18 @@ const MechAnimatorScript = preload("res://scene/robot/script/mech_animator.gd")
 @export var cockpit_missile_up_offset: float = 0.36
 @export var cockpit_missile_forward_offset: float = 0.65
 
+@export_group("Audio")
+@export var rocket_pitch_jitter: float = 0.06
+@export var gun_pitch_jitter: float = 0.05
+
 @onready var mech_model: Node3D = $Mech_v5
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 @onready var cockpit: Node3D = $CameraPivot/Cockpit
 @onready var cockpit_camera: Camera3D = $CameraPivot/Cockpit/CockpitCamera
+@onready var rocket_launch_player: AudioStreamPlayer3D = get_node_or_null("RocketLaunchPlayer3D")
+@onready var autocannon_player: AudioStreamPlayer3D = get_node_or_null("AutocannonPlayer3D")
 
 var input_ctrl: MechInputScript
 var targeting: MechTargetingScript
@@ -425,6 +431,7 @@ func _physics_process(delta: float) -> void:
 	_prune_tracked_missiles()
 
 	if not is_overheated and input_ctrl.is_fire_held():
+		var gun_nodes_before := _collect_scene_nodes()
 		weapons.try_fire_autocannon(
 			self,
 			animator.skeleton,
@@ -433,6 +440,8 @@ func _physics_process(delta: float) -> void:
 			torso_yaw,
 			targeting.head_height
 		)
+		if _has_new_scene_node(gun_nodes_before):
+			_play_autocannon_sound()
 
 func _handle_rudder_target_switch() -> void:
 	if is_overheated or weapons.current_mode != MechWeaponsScript.WeaponMode.MISSILES:
@@ -464,6 +473,29 @@ func _collect_scene_nodes() -> Dictionary:
 		existing[child.get_instance_id()] = true
 	return existing
 
+func _has_new_scene_node(nodes_before: Dictionary) -> bool:
+	var root := get_tree().current_scene
+	if root:
+		for child in root.get_children():
+			if not nodes_before.has(child.get_instance_id()):
+				return true
+	for child in weapons.get_children():
+		if not nodes_before.has(child.get_instance_id()):
+			return true
+	return false
+
+func _play_rocket_launch_sound() -> void:
+	if not rocket_launch_player or not rocket_launch_player.stream:
+		return
+	rocket_launch_player.pitch_scale = clampf(1.0 + randf_range(-rocket_pitch_jitter, rocket_pitch_jitter), 0.75, 1.3)
+	rocket_launch_player.play()
+
+func _play_autocannon_sound() -> void:
+	if not autocannon_player or not autocannon_player.stream:
+		return
+	autocannon_player.pitch_scale = clampf(1.0 + randf_range(-gun_pitch_jitter, gun_pitch_jitter), 0.75, 1.3)
+	autocannon_player.play()
+
 func _offset_new_cockpit_missiles(nodes_before: Dictionary) -> void:
 	var candidates: Array[Node] = []
 	var root := get_tree().current_scene
@@ -486,6 +518,7 @@ func _offset_new_cockpit_missiles(nodes_before: Dictionary) -> void:
 		if not is_missile:
 			continue
 		tracked_missiles[id] = weakref(node_3d)
+		_play_rocket_launch_sound()
 		if is_cockpit_view:
 			var local_offset := Vector3(
 				missile_pod_side * cockpit_missile_side_offset,

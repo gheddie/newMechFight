@@ -33,6 +33,9 @@ enum EnemyCategory {
 @export var explosion_particle_speed_min: float = 3.5
 @export var explosion_particle_speed_max: float = 8.5
 @export var explosion_spark_size: float = 0.09
+@export var explosion_sound: AudioStream = preload("audio/explosion.mp3")
+@export var explosion_volume_db: float = 0.0
+@export var explosion_pitch_jitter: float = 0.06
 
 var current_hp: float = 100.0
 var spawn_position: Vector3
@@ -203,6 +206,19 @@ func _spawn_explosion() -> void:
 		return
 
 	var pos := global_position + Vector3.UP * explosion_height_offset
+
+	if explosion_sound:
+		var sfx := AudioStreamPlayer3D.new()
+		sfx.name = "ExplosionSound3D"
+		sfx.stream = explosion_sound
+		sfx.volume_db = explosion_volume_db
+		sfx.unit_size = 10.0
+		sfx.max_distance = 80.0
+		sfx.pitch_scale = clampf(1.0 + randf_range(-explosion_pitch_jitter, explosion_pitch_jitter), 0.75, 1.3)
+		root.add_child(sfx)
+		sfx.global_position = pos
+		sfx.finished.connect(sfx.queue_free)
+		sfx.play()
 
 	var fireball := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
