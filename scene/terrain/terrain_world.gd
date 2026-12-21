@@ -3,11 +3,13 @@ extends Node3D
 
 @export_group("Landschafts-Größe")
 @export var terrain_size: float = 160.0 ## Gesamtbreite und -tiefe der Landschaft in Metern
-@export var subdivisions: int = 120 ## Auflösung des Gitters (höher = feinere Hügel)
+@export var subdivisions: int = 160 ## Auflösung des Gitters (höher = feinere Hügel & Mikrorelief)
 
 @export_group("Hügel & Wellen")
 @export var hill_height: float = 4.5 ## Maximale Höhe der sanften Hügel in Metern
 @export var noise_frequency: float = 0.018 ## Größe der Hügel (kleiner = breitere, sanftere Hügel)
+@export var detail_height: float = 0.35 ## Höhe der feinen Bodenunebenheiten / Wellen
+@export var detail_frequency: float = 0.14 ## Frequenz der feinen Bodenstruktur
 @export var flat_spawn_radius: float = 10.0 ## Radius um die Mitte (0,0), der komplett flach für den Start bleibt
 @export var noise_seed: int = 42
 
@@ -17,6 +19,13 @@ extends Node3D
 @export var max_rock_scale: float = 3.2 ## Maximale Größe eines Felsens (große Deckungsfelsen)
 @export var rock_clear_radius: float = 14.0 ## Freier Radius um den Startpunkt ohne Felsen
 
+@export_group("Loses Geröll")
+@export var scree_count: int = 420 ## Anzahl kleiner Steine & Geröllbrocken (MultiMesh, ohne Kollision)
+@export var min_scree_scale: float = 0.08 ## Minimale Größe eines Geröllsteins
+@export var max_scree_scale: float = 0.34 ## Maximale Größe eines Geröllsteins
+@export var scree_clear_radius: float = 6.5 ## Freier Radius um den Startpunkt ohne Geröll
+@export var scree_rock_cluster_chance: float = 0.55 ## Anteil des Gerölls, der sich rund um große Felsen sammelt
+
 @onready var terrain_mesh_instance: MeshInstance3D = $TerrainMesh
 @onready var terrain_collision: CollisionShape3D = $TerrainBody/CollisionShape3D
 @onready var rocks_container: Node3D = $Rocks
@@ -24,11 +33,14 @@ extends Node3D
 @onready var target_jeep: CharacterBody3D = get_node_or_null("TargetJeep")
 
 var _noise: FastNoiseLite
+var _detail_noise: FastNoiseLite
+var _rock_centers: Array[Dictionary] = []
 
 func _ready() -> void:
 	_setup_noise()
 	_generate_terrain()
 	_spawn_rocks()
+	_spawn_scree()
 	if not Engine.is_editor_hint():
 		if robot:
 			robot.position = Vector3(0.0, 0.2, 0.0)
@@ -41,15 +53,26 @@ func _setup_noise() -> void:
 	_noise.seed = noise_seed
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_noise.frequency = noise_frequency
-	_noise.fractal_octaves = 3
-	_noise.fractal_gain = 0.45
+	_noise.fractal_octaves = 4
+	_noise.fractal_gain = 0.5
 
-func _get_height_at(x: float, z: float) -> float:
+	_detail_noise = FastNoiseLite.new()
+	_detail_noise.seed = noise_seed + 77
+	_detail_noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+	_detail_noise.frequency = detail_frequency
+	_detail_noise.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
+	_detail_noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+
+func _get_edge_factor(x: float, z: float) -> float:
 	var dist_from_center := Vector2(x, z).length()
 	var edge_factor := clampf((dist_from_center - flat_spawn_radius) / 14.0, 0.0, 1.0)
-	edge_factor = smoothstep(0.0, 1.0, edge_factor)
+	return smoothstep(0.0, 1.0, edge_factor)
+
+func _get_height_at(x: float, z: float) -> float:
+	var edge_factor := _get_edge_factor(x, z)
 	var n := (_noise.get_noise_2d(x, z) + 1.0) * 0.5
-	return n * hill_height * edge_factor
+	var detail := _detail_noise.get_noise_2d(x, z) * detail_height
+	return (n * hill_height + detail) * edge_factor
 
 func align_node_to_terrain(target: Node3D, align_speed: float = 1.0) -> void:
 	var p := target.global_position
@@ -81,6 +104,46 @@ func align_node_to_terrain(target: Node3D, align_speed: float = 1.0) -> void:
 
 	target.global_transform.basis = blended_basis.scaled(current_scale)
 
+func _create_terrain_material() -> StandardMaterial3D:
+	var surface_noise := FastNoiseLite.new()
+	surface_noise.seed = noise_seed + 211
+	surface_noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+	surface_noise.frequency = 0.09
+	surface_noise.fractal_octaves = 4
+	surface_noise.fractal_gain = 0.55
+
+	var albedo_tex := NoiseTexture2D.new()
+	albedo_tex.width = 512
+	albedo_tex.height = 512
+	albedo_tex.seamless = true
+	albedo_tex.noise = surface_noise
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([
+		Color(0.72, 0.71, 0.68),
+		Color(0.92, 0.91, 0.88),
+		Color(1.0, 0.99, 0.96)
+	])
+	albedo_tex.color_ramp = ramp
+
+	var bump_tex := NoiseTexture2D.new()
+	bump_tex.width = 512
+	bump_tex.height = 512
+	bump_tex.seamless = true
+	bump_tex.as_normal_map = true
+	bump_tex.bump_strength = 6.5
+	bump_tex.noise = surface_noise
+
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = albedo_tex
+	mat.normal_enabled = true
+	mat.normal_texture = bump_tex
+	mat.normal_scale = 0.85
+	mat.uv1_scale = Vector3(26.0, 26.0, 26.0)
+	mat.roughness = 0.92
+	mat.metallic = 0.04
+	return mat
+
 func _generate_terrain() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(terrain_size, terrain_size)
@@ -95,20 +158,25 @@ func _generate_terrain() -> void:
 	colors.resize(vertices.size())
 
 	var col_valley := Color(0.24, 0.28, 0.22)
-	var col_mid := Color(0.34, 0.36, 0.30)
-	var col_ridge := Color(0.45, 0.44, 0.41)
+	var col_mid := Color(0.35, 0.36, 0.30)
+	var col_ridge := Color(0.46, 0.44, 0.40)
+	var col_gravel := Color(0.41, 0.39, 0.36)
 
 	for i in range(vertices.size()):
 		var v := vertices[i]
 		var h := _get_height_at(v.x, v.z)
 		v.y = h
 		vertices[i] = v
-		
+
 		var height_ratio := clampf(h / maxf(hill_height, 0.01), 0.0, 1.0)
+		var base_col: Color
 		if height_ratio < 0.5:
-			colors[i] = col_valley.lerp(col_mid, height_ratio * 2.0)
+			base_col = col_valley.lerp(col_mid, height_ratio * 2.0)
 		else:
-			colors[i] = col_mid.lerp(col_ridge, (height_ratio - 0.5) * 2.0)
+			base_col = col_mid.lerp(col_ridge, (height_ratio - 0.5) * 2.0)
+
+		var gravel_patch := clampf((_detail_noise.get_noise_2d(v.x * 1.4, v.z * 1.4) + 0.2) * 1.1, 0.0, 1.0)
+		colors[i] = base_col.lerp(col_gravel, gravel_patch * 0.55)
 
 	mesh_data[Mesh.ARRAY_VERTEX] = vertices
 	mesh_data[Mesh.ARRAY_COLOR] = colors
@@ -119,18 +187,15 @@ func _generate_terrain() -> void:
 	var final_st := SurfaceTool.new()
 	final_st.create_from(array_mesh, 0)
 	final_st.generate_normals()
+	final_st.generate_tangents()
 	var final_mesh := final_st.commit()
-
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.88
-	mat.metallic = 0.05
-	final_mesh.surface_set_material(0, mat)
+	final_mesh.surface_set_material(0, _create_terrain_material())
 
 	terrain_mesh_instance.mesh = final_mesh
 	terrain_collision.shape = final_mesh.create_trimesh_shape()
 
 func _spawn_rocks() -> void:
+	_rock_centers.clear()
 	for child in rocks_container.get_children():
 		child.queue_free()
 
@@ -190,14 +255,95 @@ func _spawn_rocks() -> void:
 		rock_body.add_child(col_shape)
 
 		rocks_container.add_child(rock_body)
+		_rock_centers.append({
+			"pos": Vector2(rx, rz),
+			"radius": maxf(rock_scale.x, rock_scale.z)
+		})
 		placed += 1
 
-func _create_procedural_rock_mesh(rock_seed: int) -> ArrayMesh:
+func _spawn_scree() -> void:
+	if scree_count <= 0:
+		return
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = noise_seed + 303
+
+	var scree_mesh := _create_procedural_rock_mesh(noise_seed + 509, 6, 4)
+	var scree_mat := StandardMaterial3D.new()
+	scree_mat.vertex_color_use_as_albedo = true
+	scree_mat.roughness = 0.94
+	scree_mat.metallic = 0.04
+
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
+	multimesh.mesh = scree_mesh
+	multimesh.instance_count = scree_count
+
+	var palette := PackedColorArray([
+		Color(0.33, 0.32, 0.30),
+		Color(0.41, 0.39, 0.36),
+		Color(0.47, 0.44, 0.40),
+		Color(0.29, 0.29, 0.27)
+	])
+
+	var half_limit := (terrain_size * 0.5) - 3.0
+	var placed := 0
+	var attempts := 0
+
+	while placed < scree_count and attempts < scree_count * 8:
+		attempts += 1
+		var sx := 0.0
+		var sz := 0.0
+
+		if not _rock_centers.is_empty() and rng.randf() < scree_rock_cluster_chance:
+			var rock_info: Dictionary = _rock_centers[rng.randi_range(0, _rock_centers.size() - 1)]
+			var center: Vector2 = rock_info["pos"]
+			var rock_r: float = rock_info["radius"]
+			var angle := rng.randf_range(0.0, TAU)
+			var dist := rock_r + rng.randf_range(0.35, 4.8)
+			sx = clampf(center.x + cos(angle) * dist, -half_limit, half_limit)
+			sz = clampf(center.y + sin(angle) * dist, -half_limit, half_limit)
+		else:
+			sx = rng.randf_range(-half_limit, half_limit)
+			sz = rng.randf_range(-half_limit, half_limit)
+
+		if Vector2(sx, sz).length() < scree_clear_radius:
+			continue
+
+		var sy := _get_height_at(sx, sz)
+		var base_s := rng.randf_range(min_scree_scale, max_scree_scale)
+		var piece_scale := Vector3(
+			base_s * rng.randf_range(0.75, 1.45),
+			base_s * rng.randf_range(0.45, 0.95),
+			base_s * rng.randf_range(0.75, 1.45)
+		)
+
+		var basis := Basis.from_euler(Vector3(
+			rng.randf_range(-0.4, 0.4),
+			rng.randf_range(0.0, TAU),
+			rng.randf_range(-0.4, 0.4)
+		)).scaled(piece_scale)
+
+		var xform := Transform3D(basis, Vector3(sx, sy - 0.18 * piece_scale.y, sz))
+		multimesh.set_instance_transform(placed, xform)
+		multimesh.set_instance_color(placed, palette[rng.randi_range(0, palette.size() - 1)])
+		placed += 1
+
+	multimesh.visible_instance_count = placed
+
+	var scree_instance := MultiMeshInstance3D.new()
+	scree_instance.name = "LooseScree"
+	scree_instance.multimesh = multimesh
+	scree_instance.material_override = scree_mat
+	rocks_container.add_child(scree_instance)
+
+func _create_procedural_rock_mesh(rock_seed: int, radial_segs: int = 10, ring_count: int = 6) -> ArrayMesh:
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 1.6
-	sphere.radial_segments = 10
-	sphere.rings = 6
+	sphere.radial_segments = radial_segs
+	sphere.rings = ring_count
 
 	var st := SurfaceTool.new()
 	st.create_from(sphere, 0)
