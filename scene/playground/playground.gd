@@ -1,6 +1,8 @@
 extends Node3D
 
 const TargetDroneScene = preload("res://scene/drone/target_drone.tscn")
+const TargetJeepScene = preload("res://scene/jeep/target_jeep.tscn")
+
 
 @export_group("Drohnen-Spawner")
 @export var drones_can_move: bool = true ## Vorbelegung: Drohnen bewegen sich
@@ -28,11 +30,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		print("Zeitlupe aktiv: ", Engine.time_scale < 1.0)
 
 func _on_spawn_drone_pressed() -> void:
+	
 	var drone := TargetDroneScene.instantiate()
 	drone.set("movement_enabled", drones_can_move)
 	var spawn_pos := _get_random_spawn_position()
 	drone.position = spawn_pos
 	add_child(drone)
+
+	var jeep := TargetJeepScene.instantiate()
+	jeep.set("movement_enabled", drones_can_move)
+	var jeep_pos := _get_random_spawn_position()
+	jeep_pos.y = 0.0
+	jeep.position = jeep_pos
+	add_child(jeep)
+
 
 func _get_random_spawn_position() -> Vector3:
 	var robot_pos := robot_node.global_position if is_instance_valid(robot_node) else Vector3.ZERO

@@ -1,0 +1,8 @@
+Model Information:
+* title:	Military Jeep
+* source:	https://sketchfab.com/3d-models/military-jeep-00928382268549b9ba17019182e7f5b2
+* author:	Hobaibkhan (https://sketchfab.com/Hobaibkhan)
+
+Model License:
+* license type:	SKETCHFAB Standard (https://sketchfab.com/licenses)
+* requirements:	Under basic restrictions, use worldwide, on all types of media, commercially or not, and in all types of derivative works
