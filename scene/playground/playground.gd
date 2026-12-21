@@ -1,7 +1,7 @@
 extends Node3D
 
-const TargetDroneScene = preload("res://scene/drone/target_drone.tscn")
-const TargetJeepScene = preload("res://scene/jeep/target_jeep.tscn")
+const TargetDroneScene = preload("res://scene/enemy/drone/target_drone.tscn")
+const TargetJeepScene = preload("res://scene/enemy/jeep/target_jeep.tscn")
 
 @export_group("Drohnen-Spawner")
 @export var drones_can_move: bool = true ## Vorbelegung: Drohnen bewegen sich

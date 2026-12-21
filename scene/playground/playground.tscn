@@ -2,8 +2,8 @@
 
 [ext_resource type="Script" uid="uid://nmj1sywvohdc" path="res://scene/playground/playground.gd" id="1_dugs1"]
 [ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/robot/robot.tscn" id="1_robot"]
-[ext_resource type="PackedScene" uid="uid://dckm6whe3kjx3" path="res://scene/drone/target_drone.tscn" id="3_gdi2y"]
-[ext_resource type="PackedScene" uid="uid://4cyff68rxt41" path="res://scene/jeep/target_jeep.tscn" id="4_a2v5f"]
+[ext_resource type="PackedScene" uid="uid://dckm6whe3kjx3" path="res://scene/enemy/drone/target_drone.tscn" id="3_gdi2y"]
+[ext_resource type="PackedScene" uid="uid://4cyff68rxt41" path="res://scene/enemy/jeep/target_jeep.tscn" id="4_a2v5f"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)

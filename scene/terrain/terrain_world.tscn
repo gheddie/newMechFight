@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://d1lndj016sb11" path="res://scene/terrain/terrain_world.gd" id="1_terrain"]
 [ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/robot/robot.tscn" id="2_robot"]
-[ext_resource type="PackedScene" uid="uid://dckm6whe3kjx3" path="res://scene/drone/target_drone.tscn" id="3_duy3v"]
+[ext_resource type="PackedScene" uid="uid://dckm6whe3kjx3" path="res://scene/enemy/drone/target_drone.tscn" id="3_duy3v"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.28, 0.45, 0.68, 1)

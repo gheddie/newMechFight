@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://ny0d3ccn366s"
-path="res://.godot/imported/scene.gltf-38d3486001c179154e83df804c91e8a0.scn"
+path="res://.godot/imported/scene.gltf-8ddd26de71224db78593a84a3027d3ee.scn"
 
 [deps]
 
-source_file="res://scene/jeep/scene.gltf"
-dest_files=["res://.godot/imported/scene.gltf-38d3486001c179154e83df804c91e8a0.scn"]
+source_file="res://scene/enemy/jeep/scene.gltf"
+dest_files=["res://.godot/imported/scene.gltf-8ddd26de71224db78593a84a3027d3ee.scn"]
 
 [params]
 

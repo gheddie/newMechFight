@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://dckm6whe3kjx3"]
 
-[ext_resource type="Script" uid="uid://cjmqa53j7tvtw" path="res://scene/drone/target_drone.gd" id="1_0pqaf"]
+[ext_resource type="Script" uid="uid://cjmqa53j7tvtw" path="res://scene/enemy/drone/target_drone.gd" id="1_0pqaf"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_drone"]
 radius = 0.45
