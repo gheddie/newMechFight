@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://cn11sa6ptm5tr"]
 
-[ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/robot/robot.tscn" id="1_dohnd"]
+[ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/combat_entity/robot/robot.tscn" id="1_dohnd"]
 [ext_resource type="PackedScene" uid="uid://c1p4tkueu102p" path="res://scene/asset/bcu/bcu.tscn" id="2_x6urs"]
 [ext_resource type="PackedScene" uid="uid://c5co74nwn861d" path="res://scene/asset/door/door.tscn" id="3_geore"]
 
