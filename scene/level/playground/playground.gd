@@ -1,4 +1,5 @@
 extends BaseLevel
+class_name Playground
 
 const TargetDroneScene = preload("res://scene/combat_entity/enemy/drone/target_drone.tscn")
 const TargetJeepScene = preload("res://scene/combat_entity/enemy/jeep/target_jeep.tscn")

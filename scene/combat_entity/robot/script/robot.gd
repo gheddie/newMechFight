@@ -979,5 +979,7 @@ func _on_damage_taken(_amount: float) -> void:
 	_update_hp_ui()
 
 func _on_destroyed() -> void:
-	_update_hp_ui()
-	_enter_overheat_shutdown()
+	_update_hp_ui()	
+	var level := get_tree().current_scene as BaseLevel
+	if level:
+		level._fail_level()

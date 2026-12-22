@@ -1,5 +1,6 @@
 @tool
 extends BaseLevel
+class_name TerrainWorld
 
 @export_group("Landschafts-Größe")
 @export var terrain_size: float = 160.0 ## Gesamtbreite und -tiefe der Landschaft in Metern
