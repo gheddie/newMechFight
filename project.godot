@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="NewMechFight"
-run/main_scene="uid://b5mi8e3hnj5vh"
+run/main_scene="uid://c8w4terrain01"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 

@@ -36,6 +36,8 @@ class_name TerrainWorld
 var _noise: FastNoiseLite
 var _detail_noise: FastNoiseLite
 var _rock_centers: Array[Dictionary] = []
+var _cached_terrain_mesh: Mesh = null
+var _cached_terrain_shape: Shape3D = null
 
 func _ready() -> void:
 	_setup_noise()
@@ -48,6 +50,22 @@ func _ready() -> void:
 		if target_jeep:
 			target_jeep.position.y = _get_height_at(target_jeep.position.x, target_jeep.position.z)
 			align_node_to_terrain(target_jeep, 1.0)
+
+func _notification(what: int) -> void:
+	if not Engine.is_editor_hint():
+		return
+	if what == NOTIFICATION_EDITOR_PRE_SAVE:
+		if is_instance_valid(terrain_mesh_instance):
+			_cached_terrain_mesh = terrain_mesh_instance.mesh
+			terrain_mesh_instance.mesh = null
+		if is_instance_valid(terrain_collision):
+			_cached_terrain_shape = terrain_collision.shape
+			terrain_collision.shape = null
+	elif what == NOTIFICATION_EDITOR_POST_SAVE:
+		if is_instance_valid(terrain_mesh_instance) and _cached_terrain_mesh:
+			terrain_mesh_instance.mesh = _cached_terrain_mesh
+		if is_instance_valid(terrain_collision) and _cached_terrain_shape:
+			terrain_collision.shape = _cached_terrain_shape
 
 func _setup_noise() -> void:
 	_noise = FastNoiseLite.new()
