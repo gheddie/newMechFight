@@ -83,6 +83,9 @@ func _on_enemy_damage_taken(_amount: float) -> void:
 
 func _on_destroyed() -> void:
 	_spawn_explosion()
+	var level := get_tree().current_scene as BaseLevel
+	if level:
+		level.unregister_enemy(self)
 	queue_free()
 
 ## Überschreibbarer Hook für die Optik des Hit-Flashs

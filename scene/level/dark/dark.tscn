@@ -98,11 +98,8 @@ transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.05
 [node name="BCU12" parent="." unique_id=388781341 instance=ExtResource("2_x6urs")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 3.0587616, 0.9499998, -13.131327)
 
-[node name="EnemyMech" parent="." unique_id=1039362955 instance=ExtResource("5_pg0sr")]
+[node name="EnemyMech1" parent="." unique_id=1039362955 instance=ExtResource("5_pg0sr")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5026703, 0, -16.402805)
 
 [node name="EnemyMech2" parent="." unique_id=1446279611 instance=ExtResource("5_pg0sr")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08625221, 0.009999998, -19.8506)
-
-[node name="EnemyMech3" parent="." unique_id=681256398 instance=ExtResource("5_pg0sr")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.1599703, 0.009999998, -20.1757)

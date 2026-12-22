@@ -3,9 +3,46 @@ class_name BaseLevel
 
 var _level_ended: bool = false
 var _end_ui_layer: CanvasLayer = null
+var _registered_enemies: Array[Node] = []
+var _had_enemies: bool = false
+
+func _ready() -> void:
+	if Engine.is_editor_hint():
+		return
+	register_existing_enemies()
+
+func register_existing_enemies(root: Node = self) -> void:
+	for child in root.get_children():
+		if _is_enemy_node(child):
+			register_enemy(child)
+		register_existing_enemies(child)
+
+func register_enemy(enemy: Node) -> void:
+	if not is_instance_valid(enemy) or _registered_enemies.has(enemy):
+		return
+	_registered_enemies.append(enemy)
+	_had_enemies = true
+	var exit_callable := unregister_enemy.bind(enemy)
+	if not enemy.tree_exiting.is_connected(exit_callable):
+		enemy.tree_exiting.connect(exit_callable, CONNECT_ONE_SHOT)
+
+func unregister_enemy(enemy: Node) -> void:
+	if not _registered_enemies.has(enemy):
+		return
+	_registered_enemies.erase(enemy)
+	if _had_enemies and _registered_enemies.is_empty() and not _level_ended and is_inside_tree():
+		suceed_level()
+
+func _is_enemy_node(node: Node) -> bool:
+	if node == self or node.is_in_group("player"):
+		return false
+	return node is CombatEntity or node.is_in_group("target_drones") or node.is_in_group("enemies")
 
 func _fail_level() -> void:
 	_show_end_overlay("MECH ZERSTÖRT", Color(1.0, 0.25, 0.22, 1.0))
+
+func suceed_level() -> void:
+	_suceed_level()
 
 func _suceed_level() -> void:
 	_show_end_overlay("Erfolg", Color(0.25, 1.0, 0.45, 1.0))

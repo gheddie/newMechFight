@@ -17,6 +17,7 @@ const TargetJeepScene = preload("res://scene/combat_entity/enemy/jeep/target_jee
 @onready var spawn_button: Button = $UI/SpawnDroneButton
 
 func _ready() -> void:
+	super._ready()
 	_apply_calibration_grid()
 	_spawn_distance_markers()
 	get_tree().set_group("target_drones", "movement_enabled", drones_can_move)
@@ -35,6 +36,7 @@ func _on_spawn_drone_pressed() -> void:
 	var spawn_pos := _get_random_spawn_position()
 	drone.position = spawn_pos
 	add_child(drone)
+	register_enemy(drone)
 
 	var jeep := TargetJeepScene.instantiate()
 	jeep.set("movement_enabled", drones_can_move)
@@ -42,6 +44,7 @@ func _on_spawn_drone_pressed() -> void:
 	jeep_pos.y = 0.0
 	jeep.position = jeep_pos
 	add_child(jeep)
+	register_enemy(jeep)
 
 func _get_random_spawn_position() -> Vector3:
 	var robot_pos := robot_node.global_position if is_instance_valid(robot_node) else Vector3.ZERO
