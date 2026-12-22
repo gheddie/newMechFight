@@ -1,0 +1,36 @@
+[gd_scene format=3 uid="uid://c7m8enemymech01"]
+
+[ext_resource type="PackedScene" uid="uid://dxnl8xa7f3nyd" path="res://scene/robot/robot.gltf" id="1_model"]
+[ext_resource type="Script" path="res://scene/enemy/mech/enemy_mech.gd" id="2_script"]
+[ext_resource type="AudioStream" uid="uid://ddt17ftc43n6f" path="res://scene/robot/audio/rocket.mp3" id="3_rocket_sfx"]
+[ext_resource type="AudioStream" uid="uid://bynajmkgbfmu5" path="res://scene/robot/audio/gun.mp3" id="4_gun_sfx"]
+[ext_resource type="Script" path="res://scene/robot/script/mech_footstep_audio.gd" id="5_footstep"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_enemy_mech"]
+radius = 0.45
+height = 1.6
+
+[node name="EnemyMech" type="CharacterBody3D"]
+script = ExtResource("2_script")
+
+[node name="Mech_v5" parent="." instance=ExtResource("1_model")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("CapsuleShape3D_enemy_mech")
+
+[node name="MechFootstepAudio" type="Node3D" parent="."]
+script = ExtResource("5_footstep")
+
+[node name="RocketLaunchPlayer3D" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("3_rocket_sfx")
+unit_size = 8.0
+max_distance = 65.0
+max_polyphony = 6
+
+[node name="AutocannonPlayer3D" type="AudioStreamPlayer3D" parent="."]
+stream = ExtResource("4_gun_sfx")
+unit_size = 7.0
+max_distance = 60.0
+max_polyphony = 8
