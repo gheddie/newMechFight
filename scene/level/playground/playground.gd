@@ -1,4 +1,4 @@
-extends Node3D
+extends BaseLevel
 
 const TargetDroneScene = preload("res://scene/combat_entity/enemy/drone/target_drone.tscn")
 const TargetJeepScene = preload("res://scene/combat_entity/enemy/jeep/target_jeep.tscn")

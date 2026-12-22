@@ -1,5 +1,5 @@
 @tool
-extends Node3D
+extends BaseLevel
 
 @export_group("Landschafts-Größe")
 @export var terrain_size: float = 160.0 ## Gesamtbreite und -tiefe der Landschaft in Metern
