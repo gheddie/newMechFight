@@ -1,27 +1,33 @@
 extends Node3D
 class_name BaseLevel
 
-var _level_failed: bool = false
-var _fail_ui_layer: CanvasLayer = null
+var _level_ended: bool = false
+var _end_ui_layer: CanvasLayer = null
 
 func _fail_level() -> void:
-	if _level_failed:
+	_show_end_overlay("MECH ZERSTÖRT", Color(1.0, 0.25, 0.22, 1.0))
+
+func _suceed_level() -> void:
+	_show_end_overlay("Erfolg", Color(0.25, 1.0, 0.45, 1.0))
+
+func _show_end_overlay(title_text: String, title_color: Color) -> void:
+	if _level_ended:
 		return
-	_level_failed = true
+	_level_ended = true
 
 	Engine.time_scale = 1.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
-	_fail_ui_layer = CanvasLayer.new()
-	_fail_ui_layer.name = "FailOverlay"
-	_fail_ui_layer.layer = 20
-	_fail_ui_layer.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_fail_ui_layer)
+	_end_ui_layer = CanvasLayer.new()
+	_end_ui_layer.name = "EndOverlay"
+	_end_ui_layer.layer = 20
+	_end_ui_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_end_ui_layer)
 
 	var backdrop := ColorRect.new()
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.color = Color(0.04, 0.02, 0.02, 0.68)
-	_fail_ui_layer.add_child(backdrop)
+	_end_ui_layer.add_child(backdrop)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -33,10 +39,10 @@ func _fail_level() -> void:
 	center.add_child(box)
 
 	var title := Label.new()
-	title.text = "MECH ZERSTÖRT"
+	title.text = title_text
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", Color(1.0, 0.25, 0.22, 1.0))
+	title.add_theme_color_override("font_color", title_color)
 	box.add_child(title)
 
 	var restart_button := Button.new()
