@@ -1,0 +1,16 @@
+[gd_scene format=3 uid="uid://b8k0muq6x0wkm"]
+
+[ext_resource type="PackedScene" uid="uid://inonj0e4smvg" path="res://blender_playground/single/rising_wall/rising_wall.gltf" id="1_wrgfv"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_wrgfv"]
+points = PackedVector3Array(-1.0000782, -0.30000007, -0.70000327, 0.9999218, -0.30000007, -0.70000327, -1.0000782, 0.29986286, 0.69999635, -1.0000782, 1.6998824, -0.70000327, 0.9999218, 1.6998824, -0.70000327, 0.9999218, 0.29986286, 0.69999635, -1.0000782, 2.2999997, 0.69999635, 0.9999218, 2.2999997, 0.69999635)
+
+[node name="RisingWall" type="StaticBody3D" unique_id=555407045]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=417332815]
+transform = Transform3D(1.78814e-08, 0, -1, 0, 1, 0, 0.100000024, 0, 1.7881395e-07, 0, 0, 0)
+shape = SubResource("ConvexPolygonShape3D_wrgfv")
+
+[node name="rising_wall" parent="." unique_id=1099098081 instance=ExtResource("1_wrgfv")]
+
+[editable path="rising_wall"]

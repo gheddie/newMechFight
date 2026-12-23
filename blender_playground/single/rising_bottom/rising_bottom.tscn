@@ -1,0 +1,16 @@
+[gd_scene format=3 uid="uid://c3gdfrk1jfw8m"]
+
+[ext_resource type="PackedScene" uid="uid://ca1itc8skyuo3" path="res://blender_playground/single/rising_bottom/rising_bottom.gltf" id="1_6ikc7"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_6ikc7"]
+points = PackedVector3Array(1.9992228, -0.7000114, -0.70000666, 1.9992228, 0.69985163, -0.70000666, 4.0000057, -0.7000114, -0.70000666, -3.9999938, -0.7000114, 0.6999933, -3.9999938, 0.69985163, 0.6999933, 4.0000057, 0.69985163, -0.70000666, -2.000777, -0.7000114, 0.6999933, -2.000777, 0.69985163, 0.6999933)
+
+[node name="RisingBottom" type="StaticBody3D" unique_id=1798572469]
+
+[node name="rising_bottom" parent="." unique_id=1478767350 instance=ExtResource("1_6ikc7")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=708785311]
+transform = Transform3D(1.1920932e-08, 5.9604645e-07, -1, -0.100000024, 7.1054274e-14, -1.1920929e-07, 0, 1, 5.9604645e-07, 0, 0, 0)
+shape = SubResource("ConvexPolygonShape3D_6ikc7")
+
+[editable path="rising_bottom"]
