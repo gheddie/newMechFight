@@ -19,6 +19,8 @@ extends CanvasLayer
 @export_group("Gegner-Radar (mittig rechts)")
 @export var radar_enabled: bool = true
 @export var radar_radius: float = 68.0
+@export var radar_expanded_radius: float = 175.0
+@export var radar_expand_speed: float = 10.0
 @export var radar_margin_right: float = 28.0
 @export var radar_range: float = 55.0
 
@@ -40,7 +42,10 @@ var locked_target_screen_positions: PackedVector2Array = PackedVector2Array()
 
 var radar_owner_pos: Vector3 = Vector3.ZERO
 var radar_forward_yaw_rad: float = 0.0
+
 var radar_enemies: Array[Dictionary] = []
+var radar_expanded: bool = false
+var _radar_expand_blend: float = 0.0
 
 func _ready() -> void:
 	draw_control = Control.new()
@@ -50,6 +55,14 @@ func _ready() -> void:
 	add_child(draw_control)
 
 func _process(delta: float) -> void:
+	var target_blend: float = 1.0 if radar_expanded else 0.0
+	if not is_equal_approx(_radar_expand_blend, target_blend):
+		_radar_expand_blend = lerpf(_radar_expand_blend, target_blend, clampf(radar_expand_speed * delta, 0.0, 1.0))
+		if absf(_radar_expand_blend - target_blend) < 0.002:
+			_radar_expand_blend = target_blend
+		if draw_control:
+			draw_control.queue_redraw()
+
 	if show_autocannon_hit_diamond:
 		autocannon_indicator_angle = fmod(autocannon_indicator_angle + autocannon_indicator_spin_speed * delta, TAU)
 		if draw_control:
@@ -84,6 +97,11 @@ func set_radar_data(owner_pos: Vector3, forward_yaw_rad: float, enemies: Array[D
 	radar_owner_pos = owner_pos
 	radar_forward_yaw_rad = forward_yaw_rad
 	radar_enemies = enemies
+	
+func toggle_radar_expanded() -> void:
+	radar_expanded = not radar_expanded
+	if draw_control:
+		draw_control.queue_redraw()
 
 func set_aim_cone_points(_points: PackedVector2Array) -> void:
 	pass
@@ -105,9 +123,10 @@ func _on_draw_hud() -> void:
 	var center := vp_size * 0.5
 	var font := ThemeDB.fallback_font
 	if radar_enabled:
-		var radar_center := Vector2(vp_size.x - radar_radius - radar_margin_right, center.y)
-		_draw_enemy_radar(radar_center, font)
-
+		var side_center := Vector2(vp_size.x - radar_radius - radar_margin_right, center.y)
+		var radar_center := side_center.lerp(center, _radar_expand_blend)
+		var active_radius := lerpf(radar_radius, radar_expanded_radius, _radar_expand_blend)
+		_draw_enemy_radar(radar_center, active_radius, font)
 
 	if target_locked:
 		for pos in locked_target_screen_positions:
@@ -306,18 +325,19 @@ func _draw_speed_bar(pos: Vector2, font: Font) -> void:
 	var prefix := "-" if is_reversing else ""
 	draw_control.draw_string(font, Vector2(top_left.x - 16.0, rect.end.y + 16.0), "%s%d KPH" % [prefix, kmh], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, fill_col)
 
-func _draw_enemy_radar(radar_center: Vector2, font: Font) -> void:
+func _draw_enemy_radar(radar_center: Vector2, current_radius: float, font: Font) -> void:
 	var safe_range := maxf(radar_range, 1.0)
-	var usable_r := radar_radius - 6.0
+	var usable_r := current_radius - 6.0
 
-	# Hintergrund & Ringe
-	draw_control.draw_circle(radar_center, radar_radius, bg_tint)
-	draw_control.draw_arc(radar_center, radar_radius, 0.0, TAU, 48, Color(primary_color.r, primary_color.g, primary_color.b, 0.55), 1.5)
-	draw_control.draw_arc(radar_center, radar_radius * 0.5, 0.0, TAU, 36, Color(primary_color.r, primary_color.g, primary_color.b, 0.25), 1.0)
+	# Hintergrund & Ringe (bei vergrößertem Radar etwas deckender)
+	var bg_col := Color(bg_tint.r, bg_tint.g, bg_tint.b, lerpf(bg_tint.a, 0.82, _radar_expand_blend))
+	draw_control.draw_circle(radar_center, current_radius, bg_col)
+	draw_control.draw_arc(radar_center, current_radius, 0.0, TAU, 64, Color(primary_color.r, primary_color.g, primary_color.b, 0.55), 1.5)
+	draw_control.draw_arc(radar_center, current_radius * 0.5, 0.0, TAU, 48, Color(primary_color.r, primary_color.g, primary_color.b, 0.25), 1.0)
 
 	# Fadenkreuz-Linien im Radar
-	draw_control.draw_line(radar_center + Vector2(-radar_radius, 0.0), radar_center + Vector2(radar_radius, 0.0), Color(primary_color.r, primary_color.g, primary_color.b, 0.18), 1.0)
-	draw_control.draw_line(radar_center + Vector2(0.0, -radar_radius), radar_center + Vector2(0.0, radar_radius), Color(primary_color.r, primary_color.g, primary_color.b, 0.18), 1.0)
+	draw_control.draw_line(radar_center + Vector2(-current_radius, 0.0), radar_center + Vector2(current_radius, 0.0), Color(primary_color.r, primary_color.g, primary_color.b, 0.18), 1.0)
+	draw_control.draw_line(radar_center + Vector2(0.0, -current_radius), radar_center + Vector2(0.0, current_radius), Color(primary_color.r, primary_color.g, primary_color.b, 0.18), 1.0)
 
 	# Blickrichtung des Torsos (oben = vorne)
 	var basis := Basis(Vector3.UP, radar_forward_yaw_rad)
@@ -351,7 +371,7 @@ func _draw_enemy_radar(radar_center: Vector2, font: Font) -> void:
 
 	draw_control.draw_string(
 		font,
-		radar_center + Vector2(-28.0, radar_radius + 15.0),
+		radar_center + Vector2(-28.0, current_radius + 15.0),
 		"RADAR %dm" % int(round(safe_range)),
 		HORIZONTAL_ALIGNMENT_LEFT,
 		-1,

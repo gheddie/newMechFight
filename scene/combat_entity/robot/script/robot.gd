@@ -481,6 +481,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		is_cockpit_view = not is_cockpit_view
 		_apply_camera_mode()
 		return
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_R or event.physical_keycode == KEY_R):
+		if hud and hud.has_method("toggle_radar_expanded"):
+			hud.toggle_radar_expanded()
+		get_viewport().set_input_as_handled()
+		return
 
 	if event is InputEventJoypadButton and event.pressed:
 		if event.button_index == cockpit_toggle_joy_button:
