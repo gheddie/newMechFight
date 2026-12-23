@@ -116,8 +116,6 @@ var cockpit_bob_offset: Vector3 = Vector3.ZERO
 var cockpit_bob_roll: float = 0.0
 var cockpit_look_angles: Vector2 = Vector2.ZERO
 var cockpit_hat_vec: Vector2 = Vector2.ZERO
-var tracked_missiles: Dictionary = {}
-var missile_pod_side: float = 1.0
 
 var current_heat: float = 0.0
 var is_overheated: bool = false
@@ -150,13 +148,13 @@ func _ready() -> void:
 	spring_arm.add_excluded_object(get_rid())
 	base_camera_pivot_pos = camera_pivot.position
 	base_cockpit_camera_rot = cockpit_camera.rotation
+
 	_setup_heat_ui()
 	_update_heat_ui()
 	_setup_hp_ui()
 	_update_hp_ui()
 
 	active_camera = camera
-	_apply_camera_mode()
 
 	hud = MechHudScript.new()
 	hud.name = "MechHUD"
@@ -180,6 +178,10 @@ func _ready() -> void:
 	weapons.name = "MechWeapons"
 	add_child(weapons)
 	weapons.setup(self)
+	var launcher: MechWeapon = weapons.get_weapon_by_class(MissileLauncherWeapon) as MechWeapon
+	if launcher:
+		launcher.heat_per_shot = missile_salvo_heat
+	weapons.weapon_fired.connect(_on_weapon_fired)
 
 	animator = MechAnimatorScript.new()
 	animator.name = "MechAnimator"
@@ -193,8 +195,6 @@ func _ready() -> void:
 	_setup_torso_smoke()
 	_setup_chest_headlights()
 	_apply_camera_mode()
-	_setup_heat_ui()
-	_update_heat_ui()
 
 func _setup_torso_smoke() -> void:
 	var smoke_parent: Node3D = self
@@ -390,6 +390,14 @@ func _setup_heat_ui() -> void:
 func _get_heat_percent() -> float:
 	return (current_heat / maxf(max_heat, 0.01)) * 100.0
 
+func _add_heat(amount: float) -> void:
+	if amount <= 0.0:
+		return
+	current_heat = clampf(current_heat + amount, 0.0, max_heat)
+	if not is_overheated and _get_heat_percent() > overheat_shutdown_percent:
+		_enter_overheat_shutdown()
+	_update_heat_ui()
+
 func _update_heat_ui() -> void:
 	if not _heat_bar:
 		return
@@ -480,8 +488,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 
-	var autocannon_mode := (weapons.current_mode == MechWeaponsScript.WeaponMode.AUTOCANNON)
-	input_ctrl.handle_unhandled_input(event, autocannon_mode, _clamp_autocannon_aim)
+	var active: MechWeapon = weapons.get_active_weapon()
+	var hold_weapon_mode: bool = active != null and active.fire_on_hold
+	input_ctrl.handle_unhandled_input(event, hold_weapon_mode, _clamp_autocannon_aim)
 	input_ctrl.aim_disc_pos = Vector2.ZERO
 
 func _physics_process(delta: float) -> void:
@@ -492,8 +501,9 @@ func _physics_process(delta: float) -> void:
 	var hat_active := not raw_hat_vec.is_zero_approx()
 	cockpit_hat_vec = raw_hat_vec if is_cockpit_view else Vector2.ZERO
 
-	var autocannon_mode := (weapons.current_mode == MechWeaponsScript.WeaponMode.AUTOCANNON)
-	input_ctrl.poll_axes(delta, autocannon_mode, _clamp_autocannon_aim, func():
+	var active: MechWeapon = weapons.get_active_weapon()
+	var hold_weapon_mode: bool = active != null and active.fire_on_hold
+	input_ctrl.poll_axes(delta, hold_weapon_mode, _clamp_autocannon_aim, func():
 		if not hat_active and not is_overheated:
 			_cancel_torso_center_tween()
 	)
@@ -549,44 +559,56 @@ func _physics_process(delta: float) -> void:
 	if targeting.locked_target != null and not is_instance_valid(targeting.locked_target):
 		targeting.clear_lock()
 
-	var lock_enabled := (not is_overheated and weapons.current_mode == MechWeaponsScript.WeaponMode.MISSILES)
+	var lock_enabled := (not is_overheated and active != null and active.uses_target_lock)
 	targeting.update_targeting(delta, self, active_camera, torso_yaw, Vector2.ZERO, lock_enabled, torso_pitch)
-	_handle_rudder_target_switch()
+	_handle_rudder_target_switch(active)
+
 	if hud.has_method("set_autocannon_hit_diamond"):
 		var show_hit_diamond := (
 			not is_overheated
-			and weapons.current_mode == MechWeaponsScript.WeaponMode.AUTOCANNON
+			and active != null
+			and active.shows_hit_diamond
 			and is_instance_valid(targeting.hovered_drone)
 		)
 		hud.set_autocannon_hit_diamond(show_hit_diamond)
+
 	_push_hud_telemetry(signed_speed)
 
-	var nodes_before := _collect_scene_nodes()
 	weapons.tick(delta, self, targeting.aim_range)
-	_offset_new_cockpit_missiles(nodes_before)
-	_prune_tracked_missiles()
+	if not is_overheated and active != null and active.fire_on_hold and input_ctrl.is_fire_held():
+		if weapons.try_fire_active(_build_weapon_context()):
+			_add_heat(active.heat_per_shot)
 
-	if not is_overheated and input_ctrl.is_fire_held():
-		var gun_nodes_before := _collect_scene_nodes()
-		weapons.try_fire_autocannon(
-			self,
-			animator.skeleton,
-			animator.forearm_l_bone_idx,
-			animator.forearm_r_bone_idx,
-			torso_yaw,
-			targeting.head_height
-		)
-		if _has_new_scene_node(gun_nodes_before):
-			_play_autocannon_sound()
+func _build_weapon_context(target_node: Node3D = null) -> Dictionary:
+	return {
+		"owner_body": self,
+		"torso_yaw": torso_yaw,
+		"head_height": targeting.head_height,
+		"target": target_node,
+		"skeleton": animator.skeleton,
+		"forearm_l_idx": animator.forearm_l_bone_idx,
+		"forearm_r_idx": animator.forearm_r_bone_idx,
+		"is_cockpit_view": is_cockpit_view,
+		"cockpit_pivot": camera_pivot,
+		"cockpit_side_offset": cockpit_missile_side_offset,
+		"cockpit_up_offset": cockpit_missile_up_offset,
+		"cockpit_forward_offset": cockpit_missile_forward_offset,
+	}
 
-func _handle_rudder_target_switch() -> void:
-	if is_overheated or weapons.current_mode != MechWeaponsScript.WeaponMode.MISSILES:
+func _on_weapon_fired(weapon: MechWeapon, _projectile: Node3D) -> void:
+	if weapon is MissileLauncherWeapon:
+		_play_rocket_launch_sound()
+	elif weapon is AutocannonWeapon:
+		_play_autocannon_sound()
+
+func _handle_rudder_target_switch(active: MechWeapon) -> void:
+	if is_overheated or active == null or not active.uses_target_lock:
 		_last_rudder_step = 0
 		return
 	if not (InputMap.has_action("turn_left") and InputMap.has_action("turn_right")):
 		return
 
-	var rudder_axis := Input.get_axis("turn_left", "turn_right") # links = -1, rechts = +1
+	var rudder_axis := Input.get_axis("turn_left", "turn_right")
 	var step := 0
 	if rudder_axis >= 0.5:
 		step = 1
@@ -599,27 +621,6 @@ func _handle_rudder_target_switch() -> void:
 		targeting.cycle_target(step, self, torso_yaw)
 	_last_rudder_step = step
 
-func _collect_scene_nodes() -> Dictionary:
-	var existing := {}
-	var root := get_tree().current_scene
-	if root:
-		for child in root.get_children():
-			existing[child.get_instance_id()] = true
-	for child in weapons.get_children():
-		existing[child.get_instance_id()] = true
-	return existing
-
-func _has_new_scene_node(nodes_before: Dictionary) -> bool:
-	var root := get_tree().current_scene
-	if root:
-		for child in root.get_children():
-			if not nodes_before.has(child.get_instance_id()):
-				return true
-	for child in weapons.get_children():
-		if not nodes_before.has(child.get_instance_id()):
-			return true
-	return false
-
 func _play_rocket_launch_sound() -> void:
 	if not rocket_launch_player or not rocket_launch_player.stream:
 		return
@@ -631,48 +632,6 @@ func _play_autocannon_sound() -> void:
 		return
 	autocannon_player.pitch_scale = clampf(1.0 + randf_range(-gun_pitch_jitter, gun_pitch_jitter), 0.75, 1.3)
 	autocannon_player.play()
-
-func _offset_new_cockpit_missiles(nodes_before: Dictionary) -> void:
-	var candidates: Array[Node] = []
-	var root := get_tree().current_scene
-	if root:
-		candidates.append_array(root.get_children())
-	candidates.append_array(weapons.get_children())
-
-	for node in candidates:
-		var id := node.get_instance_id()
-		if nodes_before.has(id) or tracked_missiles.has(id):
-			continue
-		if not (node is Node3D):
-			continue
-		var node_3d := node as Node3D
-		var is_missile := (
-			weapons.is_firing_salvo
-			or node_3d.name.to_lower().contains("missile")
-			or node_3d.name.to_lower().contains("rakete")
-		)
-		if not is_missile:
-			continue
-		tracked_missiles[id] = weakref(node_3d)
-		_play_rocket_launch_sound()
-		if is_cockpit_view:
-			var local_offset := Vector3(
-				missile_pod_side * cockpit_missile_side_offset,
-				cockpit_missile_up_offset,
-				-cockpit_missile_forward_offset
-			)
-			missile_pod_side *= -1.0
-			var torso_basis := Basis(Vector3.UP, rotation.y + torso_yaw)
-			node_3d.global_position = camera_pivot.global_position + torso_basis * local_offset
-
-func _prune_tracked_missiles() -> void:
-	var expired: Array = []
-	for id in tracked_missiles:
-		var ref: WeakRef = tracked_missiles[id]
-		if ref.get_ref() == null:
-			expired.append(id)
-	for id in expired:
-		tracked_missiles.erase(id)
 
 func _is_coolie_hat_button(button_index: JoyButton) -> bool:
 	return (
@@ -798,25 +757,22 @@ func _clamp_autocannon_aim() -> void:
 func _on_fire_pressed() -> void:
 	if is_overheated:
 		return
-	var valid_target: Node3D = null
-	if is_instance_valid(targeting.locked_target):
-		valid_target = targeting.locked_target
-	else:
+	var active: MechWeapon = weapons.get_active_weapon()
+	if active == null or active.fire_on_hold:
+		return
+
+	var valid_target: Node3D = targeting.locked_target if is_instance_valid(targeting.locked_target) else null
+	if valid_target == null:
 		targeting.clear_lock()
 
-	var nodes_before := _collect_scene_nodes()
-	if weapons.try_fire_missiles(self, torso_yaw, targeting.head_height, valid_target):
-		current_heat = clampf(current_heat + missile_salvo_heat, 0.0, max_heat)
-		if _get_heat_percent() > overheat_shutdown_percent:
-			_enter_overheat_shutdown()
-		_update_heat_ui()
-		_offset_new_cockpit_missiles(nodes_before)
+	if weapons.try_fire_active(_build_weapon_context(valid_target)):
+		_add_heat(active.heat_per_shot)
 
 func _on_cycle_weapon(step: int) -> void:
 	if is_overheated:
 		return
-	var new_mode := weapons.cycle_mode(step)
-	if new_mode != MechWeaponsScript.WeaponMode.MISSILES:
+	var active: MechWeapon = weapons.cycle_weapon(step)
+	if active == null or not active.uses_target_lock:
 		targeting.clear_lock()
 		_clamp_autocannon_aim()
 
@@ -897,7 +853,10 @@ func _push_hud_telemetry(signed_speed: float) -> void:
 	elif "target_locked" in hud:
 		hud.set("target_locked", targeting.is_aiming_at_drone)
 	if hud.has_method("set_missile_status"):
-		hud.set_missile_status(weapons.get_missile_cooldown_ratio(), targeting.is_aiming_at_drone, weapons.is_firing_salvo)
+		var launcher: MechWeapon = weapons.get_weapon_by_class(MissileLauncherWeapon)
+		var cooldown_ratio: float = launcher.get_cooldown_ratio() if launcher else 1.0
+		var firing_salvo: bool = launcher.is_firing_sequence if launcher else false
+		hud.set_missile_status(cooldown_ratio, targeting.is_aiming_at_drone, firing_salvo)
 	hud.update_telemetry(
 		rotation.y,
 		torso_yaw,
@@ -907,7 +866,7 @@ func _push_hud_telemetry(signed_speed: float) -> void:
 		targeting.aim_screen_pos,
 		targeting.aim_dist
 	)
-	
+
 func _setup_hp_ui() -> void:
 	_hp_ui_layer = CanvasLayer.new()
 	_hp_ui_layer.name = "HealthUI"
@@ -974,12 +933,11 @@ func _update_hp_ui() -> void:
 	_hp_status_label.add_theme_color_override("font_color", bar_col)
 	_hp_status_label.text = "HP: %d / %d" % [int(ceil(current_hp)), int(round(safe_max))]
 
-
 func _on_damage_taken(_amount: float) -> void:
 	_update_hp_ui()
 
 func _on_destroyed() -> void:
-	_update_hp_ui()	
+	_update_hp_ui()
 	var level := get_tree().current_scene as BaseLevel
 	if level:
 		level._fail_level()

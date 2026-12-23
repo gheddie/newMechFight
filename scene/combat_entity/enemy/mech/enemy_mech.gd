@@ -1,6 +1,8 @@
 extends EnemyBase
 class_name EnemyMech
 
+const MechWeaponsScript = preload("res://scene/combat_entity/robot/script/mech_weapons.gd")
+
 enum AIState {
 	PATROL,
 	COMBAT
@@ -56,7 +58,9 @@ enum AIState {
 @onready var autocannon_player: AudioStreamPlayer3D = get_node_or_null("AutocannonPlayer3D")
 
 var animator: MechAnimator
-var weapons: MechWeapons
+var weapons: MechWeaponsScript
+var _missile_weapon: MechWeapon
+var _autocannon_weapon: MechWeapon
 
 var ai_state: AIState = AIState.PATROL
 var torso_yaw: float = 0.0
@@ -67,7 +71,6 @@ var _strafe_dir: float = 1.0
 var _strafe_timer: float = 0.0
 var _patrol_target: Vector3 = Vector3.ZERO
 var _patrol_wait_timer: float = 0.0
-var _tracked_projectiles: Dictionary = {}
 var _flash_material: StandardMaterial3D
 var _cached_meshes: Array[Dictionary] = []
 
@@ -100,7 +103,7 @@ func _on_enemy_ready() -> void:
 	add_child(animator)
 	animator.setup(self, mech_model, use_mech_details, _on_mixer_applied)
 
-	weapons = MechWeapons.new()
+	weapons = MechWeaponsScript.new()
 	weapons.name = "MechWeapons"
 	weapons.missile_salvo_count = missile_salvo_count
 	weapons.missile_cooldown = missile_cooldown
@@ -113,6 +116,10 @@ func _on_enemy_ready() -> void:
 	weapons.require_lock_to_fire = true
 	add_child(weapons)
 	weapons.setup(self)
+	weapons.weapon_fired.connect(_on_weapon_fired)
+	_missile_weapon = weapons.get_weapon_by_class(MissileLauncherWeapon) as MechWeapon
+	_autocannon_weapon = weapons.get_weapon_by_class(AutocannonWeapon) as MechWeapon
+
 	if is_instance_valid(weapons.weapon_ui_layer):
 		weapons.weapon_ui_layer.queue_free()
 		weapons.weapon_ui_layer = null
@@ -120,6 +127,7 @@ func _on_enemy_ready() -> void:
 
 	_apply_enemy_visual_tint()
 	_cache_mech_meshes()
+
 
 func _physics_process(delta: float) -> void:
 	if is_destroyed:
@@ -222,11 +230,9 @@ func _physics_process(delta: float) -> void:
 	var anim_signed_speed := horiz_speed * (signf(signed_speed) if absf(signed_speed) > 0.01 else 1.0)
 	animator.update_locomotion(delta, anim_signed_speed, max_speed, turn_input)
 
-	var nodes_before := _collect_scene_nodes()
 	weapons.tick(delta, self, weapon_range)
 	if ai_state == AIState.COMBAT and has_los and is_instance_valid(robot):
 		_update_combat_weapons(robot, desired_torso_yaw)
-	_handle_new_weapon_nodes(nodes_before)
 
 func _update_ai_state(robot: Node3D) -> void:
 	if not is_instance_valid(robot):
@@ -241,57 +247,40 @@ func _update_ai_state(robot: Node3D) -> void:
 		ai_state = AIState.PATROL
 
 func _update_combat_weapons(robot: Node3D, desired_torso_yaw: float) -> void:
-	var dist := global_position.distance_to(robot.global_position)
+	var dist: float = global_position.distance_to(robot.global_position)
 	if dist > weapon_range:
 		return
 
-	var yaw_error_deg := rad_to_deg(absf(wrapf(desired_torso_yaw - torso_yaw, -PI, PI)))
+	var yaw_error_deg: float = rad_to_deg(absf(wrapf(desired_torso_yaw - torso_yaw, -PI, PI)))
 	if yaw_error_deg > aim_fire_tolerance_deg:
 		return
 
-	var want_autocannon := dist <= autocannon_preferred_range or weapons.missile_cooldown_timer > 0.25
-	var desired_mode := MechWeapons.WeaponMode.AUTOCANNON if want_autocannon else MechWeapons.WeaponMode.MISSILES
-	if weapons.current_mode != desired_mode:
-		weapons.cycle_mode(1)
-
-	if weapons.current_mode == MechWeapons.WeaponMode.MISSILES:
-		weapons.try_fire_missiles(self, torso_yaw, head_height, robot)
-	else:
-		weapons.try_fire_autocannon(
-			self,
-			animator.skeleton,
-			animator.forearm_l_bone_idx,
-			animator.forearm_r_bone_idx,
-			torso_yaw,
-			head_height
-		)
-
-func _collect_scene_nodes() -> Dictionary:
-	var existing := {}
-	if get_parent():
-		for child in get_parent().get_children():
-			existing[child.get_instance_id()] = true
-	return existing
-
-func _handle_new_weapon_nodes(nodes_before: Dictionary) -> void:
-	var parent_node := get_parent()
-	if not parent_node:
+	var missiles_cooling: bool = _missile_weapon != null and _missile_weapon.cooldown_timer > 0.25
+	var want_autocannon: bool = dist <= autocannon_preferred_range or missiles_cooling
+	var chosen: MechWeapon = _autocannon_weapon if want_autocannon else _missile_weapon
+	if chosen == null:
 		return
 
-	for child in parent_node.get_children():
-		var id := child.get_instance_id()
-		if nodes_before.has(id) or _tracked_projectiles.has(id):
-			continue
-		if child is HomingMissile:
-			_tracked_projectiles[id] = true
-			if rocket_launch_player and rocket_launch_player.stream:
-				rocket_launch_player.pitch_scale = clampf(1.0 + randf_range(-rocket_pitch_jitter, rocket_pitch_jitter), 0.75, 1.3)
-				rocket_launch_player.play()
-		elif child is MeshInstance3D and weapons.current_mode == MechWeapons.WeaponMode.AUTOCANNON:
-			_tracked_projectiles[id] = true
-			if autocannon_player and autocannon_player.stream:
-				autocannon_player.pitch_scale = clampf(1.0 + randf_range(-gun_pitch_jitter, gun_pitch_jitter), 0.75, 1.3)
-				autocannon_player.play()
+	weapons.select_weapon(chosen)
+	weapons.try_fire_active({
+		"owner_body": self,
+		"torso_yaw": torso_yaw,
+		"head_height": head_height,
+		"target": robot,
+		"skeleton": animator.skeleton,
+		"forearm_l_idx": animator.forearm_l_bone_idx,
+		"forearm_r_idx": animator.forearm_r_bone_idx,
+	})
+
+func _on_weapon_fired(weapon: MechWeapon, _projectile: Node3D) -> void:
+	if weapon is MissileLauncherWeapon:
+		if rocket_launch_player and rocket_launch_player.stream:
+			rocket_launch_player.pitch_scale = clampf(1.0 + randf_range(-rocket_pitch_jitter, rocket_pitch_jitter), 0.75, 1.3)
+			rocket_launch_player.play()
+	elif weapon is AutocannonWeapon:
+		if autocannon_player and autocannon_player.stream:
+			autocannon_player.pitch_scale = clampf(1.0 + randf_range(-gun_pitch_jitter, gun_pitch_jitter), 0.75, 1.3)
+			autocannon_player.play()
 
 func _reset_strafe_timer() -> void:
 	var min_t := minf(strafe_switch_interval.x, strafe_switch_interval.y)
