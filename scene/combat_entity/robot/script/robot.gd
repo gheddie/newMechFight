@@ -564,12 +564,15 @@ func _physics_process(delta: float) -> void:
 	_update_cockpit_step_bob(delta, signed_speed)
 	_update_cockpit_look(delta, cockpit_hat_vec)
 
+	var effective_aim_pitch: float = torso_pitch + _get_model_slope_pitch()
+	var model_slope_roll: float = _get_model_slope_roll()
+
 	camera_pivot.position = base_camera_pivot_pos + cockpit_bob_offset
 	camera_pivot.rotation.y = torso_yaw
 	var base_pitch := 0.0 if is_cockpit_view else deg_to_rad(camera_default_pitch_deg)
 	var shutdown_cam_pitch := -deg_to_rad(shutdown_spine_pitch_deg) * shutdown_pose_weight
-	camera_pivot.rotation.x = clampf(base_pitch + torso_pitch + shutdown_cam_pitch, deg_to_rad(-55.0), deg_to_rad(55.0))
-	camera_pivot.rotation.z = cockpit_bob_roll
+	camera_pivot.rotation.x = clampf(base_pitch + effective_aim_pitch + shutdown_cam_pitch, deg_to_rad(-55.0), deg_to_rad(55.0))
+	camera_pivot.rotation.z = cockpit_bob_roll + model_slope_roll
 
 	animator.update_locomotion(delta, anim_signed_speed, max_speed, 0.0 if is_overheated else input_ctrl.turn_input)
 
@@ -577,7 +580,7 @@ func _physics_process(delta: float) -> void:
 		targeting.clear_lock()
 
 	var lock_enabled := (not is_overheated and active != null and active.uses_target_lock)
-	targeting.update_targeting(delta, self, active_camera, torso_yaw, Vector2.ZERO, lock_enabled, torso_pitch)
+	targeting.update_targeting(delta, self, active_camera, torso_yaw, Vector2.ZERO, lock_enabled, effective_aim_pitch)
 	_handle_rudder_target_switch(active)
 
 	if hud.has_method("set_autocannon_hit_diamond"):
@@ -595,6 +598,7 @@ func _physics_process(delta: float) -> void:
 	if not is_overheated and active != null and active.fire_on_hold and input_ctrl.is_fire_held():
 		if weapons.try_fire_active(_build_weapon_context()):
 			_add_heat(active.heat_per_shot)
+
 			
 func _update_model_slope_alignment(delta: float) -> void:
 	if not align_model_to_slope or not is_instance_valid(mech_model):
@@ -636,8 +640,6 @@ func _build_weapon_context(target_node: Node3D = null) -> Dictionary:
 func _on_weapon_fired(weapon: MechWeapon, _projectile: Node3D) -> void:
 	if weapon is MissileLauncherWeapon:
 		_play_rocket_launch_sound()
-	elif weapon is AutocannonWeapon:
-		_play_autocannon_sound()
 	elif weapon is AutocannonWeapon or weapon is ShotgunWeapon:
 		_play_autocannon_sound()
 
@@ -865,6 +867,10 @@ func _stabilize_spine_vertical() -> void:
 
 	# Reine Kippung im Skelett-Raum (inkl. der 180°-Grunddrehung von Mech_v5)
 	var model_tilt_in_skeleton: Basis = (_base_mech_model_basis.inverse() * mech_model.transform.basis).orthonormalized()
+	var tilt_euler: Vector3 = model_tilt_in_skeleton.get_euler(EULER_ORDER_YXZ)
+	# Nur Vor-/Rückwärtsneigung (Pitch um X) ausgleichen, Roll (Z) und Yaw (Y) verwerfen
+	var pitch_only_tilt: Basis = Basis(Vector3.RIGHT, tilt_euler.x)
+
 	var parent_idx: int = animator.skeleton.get_bone_parent(spine_idx)
 	var parent_basis: Basis = (
 		animator.skeleton.get_bone_global_pose(parent_idx).basis
@@ -872,8 +878,7 @@ func _stabilize_spine_vertical() -> void:
 		else Basis.IDENTITY
 	)
 
-	# Gegenrotation in den lokalen Raum des Spine-Elternknochens transformieren
-	var counter_basis_local: Basis = (parent_basis.inverse() * model_tilt_in_skeleton.inverse() * parent_basis).orthonormalized()
+	var counter_basis_local: Basis = (parent_basis.inverse() * pitch_only_tilt.inverse() * parent_basis).orthonormalized()
 	var counter_rot: Quaternion = counter_basis_local.get_rotation_quaternion()
 	var current_spine_rot: Quaternion = animator.skeleton.get_bone_pose_rotation(spine_idx)
 	animator.skeleton.set_bone_pose_rotation(spine_idx, (counter_rot * current_spine_rot).normalized())
@@ -920,7 +925,7 @@ func _push_hud_telemetry(signed_speed: float) -> void:
 		var cooldown_ratio: float = launcher.get_cooldown_ratio() if launcher else 1.0
 		var firing_salvo: bool = launcher.is_firing_sequence if launcher else false
 		hud.set_missile_status(cooldown_ratio, targeting.is_aiming_at_drone, firing_salvo)
-		
+
 	if hud.has_method("set_radar_data"):
 		var radar_entries: Array[Dictionary] = []
 		for node in get_tree().get_nodes_in_group("enemies"):
@@ -935,7 +940,10 @@ func _push_hud_telemetry(signed_speed: float) -> void:
 			})
 		hud.set("radar_range", radar_range)
 		hud.set_radar_data(global_position, rotation.y + torso_yaw, radar_entries)
-		
+
+	if hud.has_method("set_crosshair_roll"):
+		hud.set_crosshair_roll(_get_model_slope_roll())
+
 	hud.update_telemetry(
 		rotation.y,
 		torso_yaw,
@@ -945,6 +953,7 @@ func _push_hud_telemetry(signed_speed: float) -> void:
 		targeting.aim_screen_pos,
 		targeting.aim_dist
 	)
+
 
 func _setup_hp_ui() -> void:
 	_hp_ui_layer = CanvasLayer.new()
@@ -1020,3 +1029,15 @@ func _on_destroyed() -> void:
 	var level := get_tree().current_scene as BaseLevel
 	if level:
 		level._fail_level()
+
+func _get_model_slope_pitch() -> float:
+	if not align_model_to_slope or not is_instance_valid(mech_model):
+		return 0.0
+	var model_tilt: Basis = (_base_mech_model_basis.inverse() * mech_model.transform.basis).orthonormalized()
+	return -model_tilt.get_euler(EULER_ORDER_YXZ).x
+	
+func _get_model_slope_roll() -> float:
+	if not align_model_to_slope or not is_instance_valid(mech_model):
+		return 0.0
+	var model_tilt: Basis = (_base_mech_model_basis.inverse() * mech_model.transform.basis).orthonormalized()
+	return model_tilt.get_euler(EULER_ORDER_YXZ).z

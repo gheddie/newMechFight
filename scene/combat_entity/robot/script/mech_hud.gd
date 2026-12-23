@@ -47,6 +47,8 @@ var radar_enemies: Array[Dictionary] = []
 var radar_expanded: bool = false
 var _radar_expand_blend: float = 0.0
 
+var crosshair_roll_rad: float = 0.0
+
 func _ready() -> void:
 	draw_control = Control.new()
 	draw_control.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -177,13 +179,15 @@ func _draw_crosshair(aim_pos: Vector2, font: Font) -> void:
 	var cur_bw := bracket_w * squeeze
 	var cur_bh := bracket_h * squeeze
 
+	draw_control.draw_set_transform(aim_pos, crosshair_roll_rad, Vector2.ONE)
+
 	# Inneres Fadenkreuz mit dunkler Kontur
-	_draw_outlined_line(aim_pos + Vector2(-gap - line_len, 0), aim_pos + Vector2(-gap, 0), active_col, 1.8)
-	_draw_outlined_line(aim_pos + Vector2(gap, 0), aim_pos + Vector2(gap + line_len, 0), active_col, 1.8)
-	_draw_outlined_line(aim_pos + Vector2(0, -gap - line_len * 0.7), aim_pos + Vector2(0, -gap), active_col, 1.8)
-	_draw_outlined_line(aim_pos + Vector2(0, gap), aim_pos + Vector2(0, gap + line_len * 0.7), active_col, 1.8)
-	draw_control.draw_circle(aim_pos, 3.2, Color(0.02, 0.05, 0.07, 0.9))
-	draw_control.draw_circle(aim_pos, 2.0, active_col if (target_locked or is_locking) else secondary_color)
+	_draw_outlined_line(Vector2(-gap - line_len, 0), Vector2(-gap, 0), active_col, 1.8)
+	_draw_outlined_line(Vector2(gap, 0), Vector2(gap + line_len, 0), active_col, 1.8)
+	_draw_outlined_line(Vector2(0, -gap - line_len * 0.7), Vector2(0, -gap), active_col, 1.8)
+	_draw_outlined_line(Vector2(0, gap), Vector2(0, gap + line_len * 0.7), active_col, 1.8)
+	draw_control.draw_circle(Vector2.ZERO, 3.2, Color(0.02, 0.05, 0.07, 0.9))
+	draw_control.draw_circle(Vector2.ZERO, 2.0, active_col if (target_locked or is_locking) else secondary_color)
 
 	if show_autocannon_hit_diamond:
 		# 75 % des inneren Fadenkreuz-Radius (gap + line_len = 28.0 -> 21.0)
@@ -191,15 +195,15 @@ func _draw_crosshair(aim_pos: Vector2, font: Font) -> void:
 		var base_angle := -PI * 0.5 + autocannon_indicator_angle
 		var pts: Array[Vector2] = []
 		for i in range(4):
-			pts.append(aim_pos + Vector2.from_angle(base_angle + i * PI * 0.5) * r)
+			pts.append(Vector2.from_angle(base_angle + i * PI * 0.5) * r)
 		for i in range(4):
 			_draw_outlined_line(pts[i], pts[(i + 1) % 4], crosshair_locked_color, 1.8)
 
 	# Äußere Ziel-Klammern (Brackets)
-	var tl := aim_pos + Vector2(-cur_bw, -cur_bh)
-	var tr := aim_pos + Vector2(cur_bw, -cur_bh)
-	var bl := aim_pos + Vector2(-cur_bw, cur_bh)
-	var br := aim_pos + Vector2(cur_bw, cur_bh)
+	var tl := Vector2(-cur_bw, -cur_bh)
+	var tr := Vector2(cur_bw, -cur_bh)
+	var bl := Vector2(-cur_bw, cur_bh)
+	var br := Vector2(cur_bw, cur_bh)
 
 	_draw_outlined_line(tl, tl + Vector2(tick, 0), active_col, 2.0)
 	_draw_outlined_line(tl, tl + Vector2(0, tick), active_col, 2.0)
@@ -217,7 +221,7 @@ func _draw_crosshair(aim_pos: Vector2, font: Font) -> void:
 	if is_locking:
 		var bar_w := 44.0
 		var bar_h := 4.0
-		var bar_pos := aim_pos + Vector2(-bar_w * 0.5, cur_bh + 8.0)
+		var bar_pos := Vector2(-bar_w * 0.5, cur_bh + 8.0)
 		draw_control.draw_rect(Rect2(bar_pos - Vector2(1, 1), Vector2(bar_w + 2.0, bar_h + 2.0)), Color(0.02, 0.05, 0.07, 0.85), true)
 		draw_control.draw_rect(Rect2(bar_pos, Vector2(bar_w * lock_progress, bar_h)), crosshair_locking_color, true)
 
@@ -227,7 +231,9 @@ func _draw_crosshair(aim_pos: Vector2, font: Font) -> void:
 		dist_text += " [LOCK]"
 	elif is_locking:
 		dist_text += " [%d%%]" % int(round(lock_progress * 100.0))
-	draw_control.draw_string(font, aim_pos + Vector2(cur_bw + 8.0, 4.0), dist_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, active_col)
+	draw_control.draw_string(font, Vector2(cur_bw + 8.0, 4.0), dist_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, active_col)
+
+	draw_control.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _draw_top_compass(top_pos: Vector2, font: Font) -> void:
 	var half_w := compass_width * 0.5
@@ -371,3 +377,6 @@ func _draw_enemy_radar(radar_center: Vector2, current_radius: float, font: Font)
 		10,
 		Color(primary_color.r, primary_color.g, primary_color.b, 0.85)
 	)
+
+func set_crosshair_roll(roll_rad: float) -> void:
+	crosshair_roll_rad = roll_rad
