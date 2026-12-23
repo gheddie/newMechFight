@@ -90,6 +90,7 @@ func _init() -> void:
 	explosion_particle_speed_min = 4.2
 	explosion_particle_speed_max = 10.0
 	explosion_spark_size = 0.12
+	target_height_offset = 0.9
 
 func _on_enemy_ready() -> void:
 	_strafe_dir = 1.0 if randf() > 0.5 else -1.0

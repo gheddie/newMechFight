@@ -33,6 +33,8 @@ enum EnemyCategory {
 @export var explosion_volume_db: float = 0.0
 @export var explosion_pitch_jitter: float = 0.06
 
+@export var target_height_offset: float = 0.0
+
 var spawn_position: Vector3
 var spawn_basis: Basis
 var time_passed: float = 0.0
@@ -264,3 +266,6 @@ func _spawn_explosion() -> void:
 		if is_instance_valid(particles):
 			particles.queue_free()
 	)
+
+func get_target_world_position() -> Vector3:
+	return global_position + Vector3.UP * target_height_offset

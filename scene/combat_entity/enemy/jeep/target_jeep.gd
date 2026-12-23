@@ -82,6 +82,7 @@ func _init() -> void:
 	explosion_particle_speed_min = 4.0
 	explosion_particle_speed_max = 9.5
 	explosion_spark_size = 0.11
+	target_height_offset = 0.35
 
 func _on_enemy_ready() -> void:
 	floor_snap_length = 0.5

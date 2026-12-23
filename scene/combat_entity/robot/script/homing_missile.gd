@@ -16,6 +16,13 @@ var _last_target_pos: Vector3 = Vector3.ZERO
 var _has_last_pos: bool = false
 var _smoke_trail: CPUParticles3D = null
 
+func _get_target_aim_pos(target_node: Node3D) -> Vector3:
+	if not is_instance_valid(target_node):
+		return Vector3.ZERO
+	if target_node.has_method("get_target_world_position"):
+		return target_node.call("get_target_world_position")
+	return target_node.global_position
+
 func setup(p_target, p_shooter_rid: RID, p_damage: float, p_speed: float, p_turn_rate: float, initial_dir: Vector3) -> void:
 	target = p_target as Node3D if (is_instance_valid(p_target) and p_target is Node3D) else null
 	shooter_rid = p_shooter_rid
@@ -24,7 +31,7 @@ func setup(p_target, p_shooter_rid: RID, p_damage: float, p_speed: float, p_turn
 	turn_rate = p_turn_rate
 	velocity = initial_dir.normalized() * speed
 	if is_instance_valid(target):
-		_last_target_pos = target.global_position
+		_last_target_pos = _get_target_aim_pos(target)
 		_has_last_pos = true
 
 func _ready() -> void:
@@ -73,16 +80,14 @@ func _setup_smoke_trail() -> void:
 	_smoke_trail.emitting = true
 	_smoke_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	# Leichte Ausstoß-Geschwindigkeit nach hinten + dezente Verwirbelung
 	_smoke_trail.direction = Vector3(0.0, 0.0, 1.0)
 	_smoke_trail.spread = 18.0
 	_smoke_trail.initial_velocity_min = 0.6
 	_smoke_trail.initial_velocity_max = 1.4
-	_smoke_trail.gravity = Vector3(0.0, 0.35, 0.0) # Rauch steigt ganz leicht auf
+	_smoke_trail.gravity = Vector3(0.0, 0.35, 0.0)
 	_smoke_trail.damping_min = 1.2
 	_smoke_trail.damping_max = 2.0
 
-	# Rauchwolken dehnen sich auf und lösen sich sanft auf
 	var scale_curve := Curve.new()
 	scale_curve.add_point(Vector2(0.0, 0.35))
 	scale_curve.add_point(Vector2(0.35, 0.85))
@@ -92,9 +97,9 @@ func _setup_smoke_trail() -> void:
 	_smoke_trail.scale_amount_curve = scale_curve
 
 	var color_ramp := Gradient.new()
-	color_ramp.set_color(0, Color(1.0, 0.82, 0.55, 0.85))   # Warmes Mündungsglühen direkt hinter der Düse
-	color_ramp.add_point(0.15, Color(0.82, 0.84, 0.86, 0.62)) # Dichter hellgrauer Rauch
-	color_ramp.set_color(color_ramp.get_point_count() - 1, Color(0.75, 0.78, 0.82, 0.0)) # Transparentes Ausblenden
+	color_ramp.set_color(0, Color(1.0, 0.82, 0.55, 0.85))
+	color_ramp.add_point(0.15, Color(0.82, 0.84, 0.86, 0.62))
+	color_ramp.set_color(color_ramp.get_point_count() - 1, Color(0.75, 0.78, 0.82, 0.0))
 	_smoke_trail.color_ramp = color_ramp
 
 	var smoke_mesh := SphereMesh.new()
@@ -123,38 +128,34 @@ func _physics_process(delta: float) -> void:
 	if target_valid and "is_destroyed" in target and target.get("is_destroyed"):
 		target_valid = false
 
+	var target_aim_pos := Vector3.ZERO
 	if target_valid:
-		# Zielgeschwindigkeit bestimmen (falls CharacterBody3D oder über Positionsänderung)
+		target_aim_pos = _get_target_aim_pos(target)
 		var target_vel := Vector3.ZERO
 		if target is CharacterBody3D:
 			target_vel = target.velocity
 		elif _has_last_pos:
-			target_vel = (target.global_position - _last_target_pos) / maxf(delta, 0.0001)
-		_last_target_pos = target.global_position
+			target_vel = (target_aim_pos - _last_target_pos) / maxf(delta, 0.0001)
+		_last_target_pos = target_aim_pos
 		_has_last_pos = true
 
 		if time_alive > initial_launch_time:
-			var to_target := target.global_position - global_position
+			var to_target := target_aim_pos - global_position
 			var dist := to_target.length()
 
-			# 1. Vorhaltepunkt (Lead-Prediction) berechnen
 			var time_to_impact := clampf(dist / maxf(speed, 1.0), 0.0, 1.5)
-			var intercept_pos := target.global_position + target_vel * time_to_impact
+			var intercept_pos := target_aim_pos + target_vel * time_to_impact
 			var desired_dir := (intercept_pos - global_position).normalized()
 			var current_dir := velocity.normalized()
 
-			# 2. Anti-Orbit-Boost: Im Nahbereich (< 10 m) Wendigkeit stark erhöhen,
-			# damit der Wenderadius immer kleiner als der Abstand zum Ziel bleibt
 			var effective_turn_rate := turn_rate
 			if dist < 10.0:
 				var close_factor := 1.0 - (dist / 10.0)
 				effective_turn_rate += close_factor * 14.0
 
-			# Nach 1.2 Sekunden Flugzeit zusätzlich progressive Lenkverstärkung für garantierte Treffer
 			if time_alive > 1.2:
 				effective_turn_rate += (time_alive - 1.2) * 8.0
 
-			# Winkelbasierte Rotation (rotate_toward auf Einheitsvektor via slerp)
 			var angle_to_target := current_dir.angle_to(desired_dir)
 			var max_step := effective_turn_rate * delta
 			var t := 1.0 if angle_to_target <= 0.0001 else clampf(max_step / angle_to_target, 0.0, 1.0)
@@ -164,7 +165,6 @@ func _physics_process(delta: float) -> void:
 	var step := velocity * delta
 	var next_pos := global_position + step
 
-	# 3. Raycast für direkte Treffer
 	var space_state := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(global_position, next_pos)
 	if shooter_rid.is_valid():
@@ -176,10 +176,9 @@ func _physics_process(delta: float) -> void:
 		_on_impact(hit.get("collider"))
 		return
 
-	# 4. Annäherungszünder (Proximity Fuse): Verhindert knappes Vorbeifliegen im letzten Moment
 	if target_valid and time_alive > initial_launch_time:
-		var closest_pt := Geometry3D.get_closest_point_to_segment(target.global_position, global_position, next_pos)
-		if closest_pt.distance_to(target.global_position) <= proximity_radius:
+		var closest_pt := Geometry3D.get_closest_point_to_segment(target_aim_pos, global_position, next_pos)
+		if closest_pt.distance_to(target_aim_pos) <= proximity_radius:
 			global_position = closest_pt
 			_on_impact(target)
 			return
@@ -195,7 +194,6 @@ func _on_impact(collider: Object) -> void:
 	_cleanup_and_free()
 
 func _cleanup_and_free() -> void:
-	# Rauchspur vor dem Löschen der Rakete abkoppeln, damit sie noch realistisch ausklingt
 	if is_instance_valid(_smoke_trail) and get_parent():
 		var trail := _smoke_trail
 		_smoke_trail = null

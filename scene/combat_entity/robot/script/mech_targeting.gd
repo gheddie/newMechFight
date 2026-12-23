@@ -27,6 +27,13 @@ var aim_dist: float = -1.0
 var cone_mesh_instance: MeshInstance3D
 var cone_material: StandardMaterial3D
 
+static func get_target_aim_position(target_node: Node3D) -> Vector3:
+	if not is_instance_valid(target_node):
+		return Vector3.ZERO
+	if target_node.has_method("get_target_world_position"):
+		return target_node.call("get_target_world_position")
+	return target_node.global_position
+
 func setup_cone_visual(parent: Node3D) -> void:
 	cone_mesh_instance = MeshInstance3D.new()
 	cone_mesh_instance.name = "HeadAimPyramid"
@@ -85,14 +92,14 @@ func cycle_target(direction: int, owner_body: CharacterBody3D, torso_yaw: float)
 
 	var head_basis := owner_body.global_transform.basis.rotated(Vector3.UP, torso_yaw)
 	var right_vec := head_basis.x
-	var current_side := (locked_target.global_position - owner_body.global_position).dot(right_vec)
+	var current_side := (get_target_aim_position(locked_target) - owner_body.global_position).dot(right_vec)
 
 	var best_drone: Node3D = null
 	var best_delta := INF
 	for drone in locked_targets:
 		if drone == locked_target or not is_instance_valid(drone):
 			continue
-		var side_val := (drone.global_position - owner_body.global_position).dot(right_vec)
+		var side_val := (get_target_aim_position(drone) - owner_body.global_position).dot(right_vec)
 		var diff := side_val - current_side
 		if direction > 0 and diff > 0.001 and diff < best_delta:
 			best_delta = diff
@@ -128,9 +135,10 @@ func _find_drones_in_pyramid(owner_body: CharacterBody3D, aim_origin: Vector3, h
 			continue
 		if "is_destroyed" in drone and drone.get("is_destroyed"):
 			continue
-		if not _is_point_in_pyramid(drone.global_position, aim_origin, head_basis):
+		var aim_pos := get_target_aim_position(drone)
+		if not _is_point_in_pyramid(aim_pos, aim_origin, head_basis):
 			continue
-		var los_query := PhysicsRayQueryParameters3D.create(aim_origin, drone.global_position)
+		var los_query := PhysicsRayQueryParameters3D.create(aim_origin, aim_pos)
 		los_query.exclude = exclude
 		var los_hit := space_state.intersect_ray(los_query)
 		if not los_hit or get_drone_root(los_hit.get("collider")) == drone:
@@ -196,20 +204,21 @@ func update_targeting(
 		elif not is_instance_valid(locked_target) or not locked_targets.has(locked_target):
 			locked_target = locked_targets[0]
 
-		for drone in locked_targets:
-			if camera and not camera.is_position_behind(drone.global_position):
-				var screen_pos := camera.unproject_position(drone.global_position)
-				if drone == locked_target:
-					locked_screen_pos = screen_pos
-				else:
-					locked_screen_positions.append(screen_pos)
-
 		if is_instance_valid(locked_target):
 			lock_progress = minf(lock_progress + delta / maxf(lock_on_time, 0.01), 1.0)
 		else:
 			lock_progress = maxf(lock_progress - lock_decay_rate * delta, 0.0)
 
 		is_aiming_at_drone = is_instance_valid(locked_target) and lock_progress >= 1.0
+
+		for drone in locked_targets:
+			var aim_pos := get_target_aim_position(drone)
+			if camera and not camera.is_position_behind(aim_pos):
+				var screen_pos := camera.unproject_position(aim_pos)
+				if drone == locked_target:
+					locked_screen_pos = screen_pos
+				else:
+					locked_screen_positions.append(screen_pos)
 
 	if cone_material:
 		cone_material.albedo_color = Color(1.0, 0.2, 0.2, 0.22) if is_aiming_at_drone else Color(0.15, 0.95, 0.55, 0.14)

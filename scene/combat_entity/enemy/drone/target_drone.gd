@@ -59,6 +59,7 @@ var base_material: StandardMaterial3D
 
 func _init() -> void:
 	enemy_category = EnemyCategory.AIR
+	target_height_offset = 0.0
 
 func _on_enemy_ready() -> void:
 	strafe_direction = 1.0 if randf() > 0.5 else -1.0
