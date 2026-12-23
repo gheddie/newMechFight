@@ -43,3 +43,6 @@ func get_cooldown_ratio() -> float:
 
 func draw_icon(_ctrl: Control, _col: Color) -> void:
 	pass
+
+func is_rocket_propelled() -> bool:
+	return false

@@ -3,6 +3,8 @@ extends Node
 
 signal weapon_fired(weapon: MechWeapon, projectile: Node3D)
 
+const VfxBoostScene: PackedScene = preload("res://scene/asset/booster/vfx_boost.tscn")
+
 @export_group("Zielsuchende Raketen (LRM)")
 @export var missile_salvo_count: int = 4
 @export var missile_salvo_interval: float = 0.09
@@ -30,6 +32,10 @@ signal weapon_fired(weapon: MechWeapon, projectile: Node3D)
 @export var shotgun_spread_deg: float = 6.5
 @export var shotgun_max_distance: float = 24.0
 @export var shotgun_heat: float = 16.0
+
+@export_group("Raketen-Antriebs-VFX")
+@export var rocket_boost_offset: Vector3 = Vector3(0.0, 0.0, 0.22)
+@export var rocket_boost_scale: float = 0.15
 
 var loadout: Array[MechWeapon] = []
 var active_index: int = 0
@@ -76,12 +82,29 @@ func setup(owner_body: CharacterBody3D) -> void:
 	for weapon in [missiles, autocannon, shotgun]:
 		add_child(weapon)
 		weapon.setup(owner_body)
-		weapon.fired.connect(func(proj: Node3D): weapon_fired.emit(weapon, proj))
+		weapon.fired.connect(func(proj: Node3D):
+			if weapon.is_rocket_propelled() and is_instance_valid(proj):
+				_attach_rocket_boost(proj)
+			weapon_fired.emit(weapon, proj)
+		)
 		loadout.append(weapon)
 
 	active_index = 0
 	_setup_weapon_mode_ui(owner_body)
 
+func _attach_rocket_boost(projectile: Node3D) -> void:
+	if VfxBoostScene == null:
+		return
+	var boost := VfxBoostScene.instantiate() as Node3D
+	if not boost:
+		return
+	boost.name = "RocketBoostVFX"
+	boost.position = rocket_boost_offset
+	boost.scale = Vector3.ONE * rocket_boost_scale
+	var boost_light := boost.get_node_or_null("boost_light") as OmniLight3D
+	if boost_light:
+		boost_light.shadow_enabled = false
+	projectile.add_child(boost)
 
 func get_active_weapon() -> MechWeapon:
 	if loadout.is_empty():
@@ -185,7 +208,6 @@ func _setup_weapon_mode_ui(owner_node: Node) -> void:
 		weapon_cooldown_bars.append(bar)
 
 	_update_weapon_mode_ui()
-
 
 func _draw_weapon_icon(ctrl: Control, idx: int) -> void:
 	if idx < 0 or idx >= loadout.size():

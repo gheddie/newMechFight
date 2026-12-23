@@ -2,6 +2,7 @@ class_name MissileLauncherWeapon
 extends MechWeapon
 
 const HomingMissileScript = preload("res://scene/combat_entity/robot/script/homing_missile.gd")
+const VfxBoostScene: PackedScene = preload("res://scene/asset/booster/vfx_boost.tscn")
 
 @export var salvo_count: int = 4
 @export var salvo_interval: float = 0.09
@@ -84,3 +85,6 @@ func draw_icon(ctrl: Control, col: Color) -> void:
 	ctrl.draw_rect(Rect2(c.x - 4, c.y - 5, 8, 15), col)
 	ctrl.draw_line(c + Vector2(-4, 6), c + Vector2(-9, 12), col, 2.5)
 	ctrl.draw_line(c + Vector2(4, 6), c + Vector2(9, 12), col, 2.5)
+
+func is_rocket_propelled() -> bool:
+	return true
