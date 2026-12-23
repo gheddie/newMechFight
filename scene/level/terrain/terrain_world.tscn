@@ -56,15 +56,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2565548, 0, 4.6160326)
 
 [node name="BCU1" parent="BCUs" unique_id=340201708 instance=ExtResource("5_a8lr6")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.16323, 0.9500005, 0.22105789)
-script = null
 
 [node name="BCU2" parent="BCUs" unique_id=1155447711 instance=ExtResource("5_a8lr6")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.9632297, 0.9500005, 0.22105789)
-script = null
 
 [node name="BCU3" parent="BCUs" unique_id=290713944 instance=ExtResource("5_a8lr6")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.1436071, 0.9500122, -8.571127)
-script = null
 
 [node name="EnemyMech1" parent="." unique_id=242554455 instance=ExtResource("6_bsgos")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.349422, 8.058548e-05, -8.374465)

@@ -1,6 +1,0 @@
-[gd_scene format=3 uid="uid://6wmhw0aosesj"]
-
-[ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/combat_entity/robot/robot.tscn" id="1_g08hq"]
-
-[node name="EnemyRobot" unique_id=1993457531 instance=ExtResource("1_g08hq")]
-max_torso_backward_pitch_deg = 5.0

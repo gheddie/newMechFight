@@ -39,7 +39,8 @@ var _rock_centers: Array[Dictionary] = []
 var _cached_terrain_mesh: Mesh = null
 var _cached_terrain_shape: Shape3D = null
 
-func _ready() -> void:
+func _ready() -> void:	
+	super._ready()	
 	_setup_noise()
 	_generate_terrain()
 	_spawn_rocks()
