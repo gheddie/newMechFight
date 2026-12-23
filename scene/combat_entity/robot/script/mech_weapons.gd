@@ -36,6 +36,7 @@ var active_index: int = 0
 var forearm_aim_weight: float = 0.0
 var weapon_ui_layer: CanvasLayer
 var weapon_slot_panels: Array[PanelContainer] = []
+var weapon_cooldown_bars: Array[ProgressBar] = []
 
 func setup(owner_body: CharacterBody3D) -> void:
 	for existing in loadout:
@@ -94,8 +95,11 @@ func get_weapon_by_class(weapon_script: Script) -> MechWeapon:
 	return null
 
 func tick(delta: float, owner_body: CharacterBody3D, max_range: float) -> void:
-	for weapon in loadout:
+	for i in range(loadout.size()):
+		var weapon := loadout[i]
 		weapon.tick(delta, owner_body, max_range)
+		if i < weapon_cooldown_bars.size() and is_instance_valid(weapon_cooldown_bars[i]):
+			weapon_cooldown_bars[i].value = 0.0 if weapon.is_firing_sequence else weapon.get_cooldown_ratio()
 	var active := get_active_weapon()
 	var target_weight := active.aim_blend_target if active else 0.0
 	forearm_aim_weight = move_toward(forearm_aim_weight, target_weight, forearm_aim_blend_speed * delta)
@@ -134,13 +138,18 @@ func _setup_weapon_mode_ui(owner_node: Node) -> void:
 	hbox.offset_top = 18.0
 	hbox.offset_right = -18.0
 	hbox.offset_left = -200.0
-	hbox.offset_bottom = 70.0
+	hbox.offset_bottom = 82.0
 	hbox.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	weapon_ui_layer.add_child(hbox)
 
 	weapon_slot_panels.clear()
+	weapon_cooldown_bars.clear()
 	for i in range(loadout.size()):
+		var slot_box := VBoxContainer.new()
+		slot_box.add_theme_constant_override("separation", 4)
+		slot_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
 		var panel := PanelContainer.new()
 		panel.custom_minimum_size = Vector2(52, 52)
 		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -150,11 +159,33 @@ func _setup_weapon_mode_ui(owner_node: Node) -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon.draw.connect(_draw_weapon_icon.bind(icon, i))
 		panel.add_child(icon)
+		slot_box.add_child(panel)
 
-		hbox.add_child(panel)
+		var bar := ProgressBar.new()
+		bar.min_value = 0.0
+		bar.max_value = 1.0
+		bar.value = 1.0
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(52, 6)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		var bg_style := StyleBoxFlat.new()
+		bg_style.bg_color = Color(0.05, 0.08, 0.12, 0.75)
+		bg_style.set_corner_radius_all(2)
+		bar.add_theme_stylebox_override("background", bg_style)
+
+		var fill_style := StyleBoxFlat.new()
+		fill_style.bg_color = Color(0.35, 0.9, 1.0, 0.95)
+		fill_style.set_corner_radius_all(2)
+		bar.add_theme_stylebox_override("fill", fill_style)
+
+		slot_box.add_child(bar)
+		hbox.add_child(slot_box)
 		weapon_slot_panels.append(panel)
+		weapon_cooldown_bars.append(bar)
 
 	_update_weapon_mode_ui()
+
 
 func _draw_weapon_icon(ctrl: Control, idx: int) -> void:
 	if idx < 0 or idx >= loadout.size():
