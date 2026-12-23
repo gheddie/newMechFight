@@ -609,6 +609,8 @@ func _on_weapon_fired(weapon: MechWeapon, _projectile: Node3D) -> void:
 		_play_rocket_launch_sound()
 	elif weapon is AutocannonWeapon:
 		_play_autocannon_sound()
+	elif weapon is AutocannonWeapon or weapon is ShotgunWeapon:
+		_play_autocannon_sound()
 
 func _handle_rudder_target_switch(active: MechWeapon) -> void:
 	if is_overheated or active == null or not active.uses_target_lock:

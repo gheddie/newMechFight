@@ -23,6 +23,14 @@ signal weapon_fired(weapon: MechWeapon, projectile: Node3D)
 @export var autocannon_spread_deg: float = 1.2
 @export var forearm_muzzle_offset: float = 0.34
 
+@export_group("Schrotkanone (Unterarme)")
+@export var shotgun_pellet_count: int = 8
+@export var shotgun_damage_per_pellet: float = 12.0
+@export var shotgun_cooldown: float = 2.8
+@export var shotgun_spread_deg: float = 6.5
+@export var shotgun_max_distance: float = 24.0
+@export var shotgun_heat: float = 16.0
+
 var loadout: Array[MechWeapon] = []
 var active_index: int = 0
 var forearm_aim_weight: float = 0.0
@@ -54,7 +62,17 @@ func setup(owner_body: CharacterBody3D) -> void:
 	autocannon.spread_deg = autocannon_spread_deg
 	autocannon.forearm_muzzle_offset = forearm_muzzle_offset
 
-	for weapon in [missiles, autocannon]:
+	var shotgun := ShotgunWeapon.new()
+	shotgun.name = "Shotgun"
+	shotgun.pellet_count = shotgun_pellet_count
+	shotgun.damage_per_pellet = shotgun_damage_per_pellet
+	shotgun.cooldown = shotgun_cooldown
+	shotgun.spread_deg = shotgun_spread_deg
+	shotgun.max_pellet_distance = shotgun_max_distance
+	shotgun.heat_per_shot = shotgun_heat
+	shotgun.forearm_muzzle_offset = forearm_muzzle_offset
+
+	for weapon in [missiles, autocannon, shotgun]:
 		add_child(weapon)
 		weapon.setup(owner_body)
 		weapon.fired.connect(func(proj: Node3D): weapon_fired.emit(weapon, proj))
@@ -62,6 +80,7 @@ func setup(owner_body: CharacterBody3D) -> void:
 
 	active_index = 0
 	_setup_weapon_mode_ui(owner_body)
+
 
 func get_active_weapon() -> MechWeapon:
 	if loadout.is_empty():
@@ -114,7 +133,7 @@ func _setup_weapon_mode_ui(owner_node: Node) -> void:
 	hbox.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	hbox.offset_top = 18.0
 	hbox.offset_right = -18.0
-	hbox.offset_left = -140.0
+	hbox.offset_left = -200.0
 	hbox.offset_bottom = 70.0
 	hbox.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
