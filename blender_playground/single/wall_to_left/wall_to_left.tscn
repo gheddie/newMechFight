@@ -1,0 +1,16 @@
+[gd_scene format=3 uid="uid://cqooyji5gpaf8"]
+
+[ext_resource type="PackedScene" uid="uid://3ut76gyicceh" path="res://blender_playground/single/wall_to_left/wall_to_left.gltf" id="1_6k4yc"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_6k4yc"]
+points = PackedVector3Array(8.000068, 2, 0.7000003, 8.000068, 0, 0.7000003, -6.9999313, 2, -0.8000001, 5.9987955, 2, 0.7000003, 5.9987955, 0, 0.7000003, -6.9999313, 0, -0.8000001, -6.9999313, 2, -0.6000196, -6.9999313, 0, -0.60016644)
+
+[node name="WallToLeft" type="CharacterBody3D" unique_id=143246047]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=230960509]
+transform = Transform3D(-1.1920934e-08, 0, -1, 0, 1, 0, 0.100000024, 0, -1.192093e-07, 0, 0, 0)
+shape = SubResource("ConvexPolygonShape3D_6k4yc")
+
+[node name="wall_to_left" parent="." unique_id=42772972 instance=ExtResource("1_6k4yc")]
+
+[editable path="wall_to_left"]

@@ -1,0 +1,16 @@
+[gd_scene format=3 uid="uid://bakg7skj0hlr1"]
+
+[ext_resource type="PackedScene" uid="uid://b4wwlcdrktxey" path="res://blender_playground/single/wall_to_right/wall_to_right.gltf" id="1_c84vt"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_c84vt"]
+points = PackedVector3Array(8.000007, 2, 0.7000009, 8.000007, 0, 0.7000009, -6.9999924, 2, -0.7999995, 5.9987345, 2, 0.7000009, 5.9987345, 0, 0.7000009, -6.9999924, 0, -0.7999995, -6.9999924, 2, -0.600019, -6.9999924, 0, -0.60016584)
+
+[node name="WallToRight" type="StaticBody3D" unique_id=1997853638]
+
+[node name="wall_to_right" parent="." unique_id=495923320 instance=ExtResource("1_c84vt")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1739964744]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -0.100000024, 0, 0, 0, 0, 0)
+shape = SubResource("ConvexPolygonShape3D_c84vt")
+
+[editable path="wall_to_right"]
