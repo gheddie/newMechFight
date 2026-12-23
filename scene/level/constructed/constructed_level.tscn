@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://d3lo14f7e5u1x"]
 
 [ext_resource type="PackedScene" uid="uid://dq3pr2bhrlien" path="res://blender_playground/single/door_bow/door_bow.tscn" id="1_2fjc5"]
+[ext_resource type="Script" uid="uid://cfeau4mj5nma" path="res://scene/level/constructed/constructed_level.gd" id="1_ywmox"]
 [ext_resource type="PackedScene" uid="uid://upqmod87gyqr" path="res://blender_playground/single/bottom_plate/bottom_plate.tscn" id="2_uwyo1"]
 [ext_resource type="PackedScene" uid="uid://b2wqgndaumodg" path="res://blender_playground/single/even_wall/even_wall.tscn" id="3_fsl48"]
 [ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/combat_entity/robot/robot.tscn" id="4_apjyl"]
@@ -23,6 +24,7 @@ sky = SubResource("Sky_73t0e")
 glow_enabled = true
 
 [node name="ConstructedLevel" type="Node3D" unique_id=965352212]
+script = ExtResource("1_ywmox")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1513606591]
 environment = SubResource("Environment_hkpo8")
