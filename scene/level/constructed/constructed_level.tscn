@@ -1,0 +1,138 @@
+[gd_scene format=3 uid="uid://d3lo14f7e5u1x"]
+
+[ext_resource type="PackedScene" uid="uid://dq3pr2bhrlien" path="res://blender_playground/single/door_bow/door_bow.tscn" id="1_2fjc5"]
+[ext_resource type="PackedScene" uid="uid://upqmod87gyqr" path="res://blender_playground/single/bottom_plate/bottom_plate.tscn" id="2_uwyo1"]
+[ext_resource type="PackedScene" uid="uid://b2wqgndaumodg" path="res://blender_playground/single/even_wall/even_wall.tscn" id="3_fsl48"]
+[ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/combat_entity/robot/robot.tscn" id="4_apjyl"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_apjyl"]
+sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+ground_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
+
+[sub_resource type="Sky" id="Sky_73t0e"]
+sky_material = SubResource("ProceduralSkyMaterial_apjyl")
+
+[sub_resource type="Environment" id="Environment_hkpo8"]
+background_mode = 2
+sky = SubResource("Sky_73t0e")
+glow_enabled = true
+
+[node name="ConstructedLevel" type="Node3D" unique_id=965352212]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1513606591]
+environment = SubResource("Environment_hkpo8")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1605902177]
+transform = Transform3D(-0.8660254, -0.43301278, 0.25, 0, 0.49999997, 0.86602545, -0.50000006, 0.75, -0.43301266, 0, 0, 0)
+shadow_enabled = true
+
+[node name="DoorBow" parent="." unique_id=157261404 instance=ExtResource("1_2fjc5")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20350537, 0, 0.0044701584)
+
+[node name="BottomPlate" parent="." unique_id=373652963 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, -0.1, 0.7)
+
+[node name="BottomPlate2" parent="." unique_id=538620193 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20000005, -0.1, 0.7)
+
+[node name="BottomPlate3" parent="." unique_id=1074619687 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1999999, -0.1, 0.7)
+
+[node name="EvenWall" parent="." unique_id=292858287 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 0, 0.70000005)
+
+[node name="EvenWall2" parent="." unique_id=1520077888 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, 0.70000005)
+
+[node name="BottomPlate4" parent="." unique_id=684239559 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, -0.1, 2.1)
+
+[node name="BottomPlate5" parent="." unique_id=119512634 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20000005, -0.1, 2.1)
+
+[node name="BottomPlate6" parent="." unique_id=643340616 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1999999, -0.1, 2.1)
+
+[node name="EvenWall3" parent="." unique_id=285399045 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 0, 2.1)
+
+[node name="EvenWall4" parent="." unique_id=1922211583 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, 2.1)
+
+[node name="Robot" parent="." unique_id=974499659 instance=ExtResource("4_apjyl")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0.19999999, 1.45)
+
+[node name="BottomPlate7" parent="." unique_id=462176580 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, -0.1, 3.5)
+
+[node name="BottomPlate8" parent="." unique_id=814444095 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20000005, -0.1, 3.5)
+
+[node name="BottomPlate9" parent="." unique_id=1475801841 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1999999, -0.1, 3.5)
+
+[node name="EvenWall5" parent="." unique_id=218648131 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 0, 3.5)
+
+[node name="EvenWall6" parent="." unique_id=1321196570 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, 3.5)
+
+[node name="BottomPlate10" parent="." unique_id=2089646162 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, -0.1, 4.8999996)
+
+[node name="BottomPlate11" parent="." unique_id=30411096 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1999999, -0.1, 4.8999996)
+
+[node name="EvenWall7" parent="." unique_id=11666486 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 0, 4.8999996)
+
+[node name="EvenWall8" parent="." unique_id=1636991922 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, 4.8999996)
+
+[node name="BottomPlate12" parent="." unique_id=390865962 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20000005, -0.1, 4.9)
+
+[node name="BottomPlate13" parent="." unique_id=888422615 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, -0.1, -0.7000003)
+
+[node name="BottomPlate14" parent="." unique_id=958936252 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1999999, -0.1, -0.7000003)
+
+[node name="EvenWall9" parent="." unique_id=326150812 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 0, -0.7000003)
+
+[node name="EvenWall10" parent="." unique_id=26482551 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, -0.7000003)
+
+[node name="BottomPlate15" parent="." unique_id=1822921314 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20000005, -0.1, -0.6999998)
+
+[node name="BottomPlate16" parent="." unique_id=1829926590 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, -0.1, -2.1000004)
+
+[node name="BottomPlate17" parent="." unique_id=450544155 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1999999, -0.1, -2.1000004)
+
+[node name="EvenWall11" parent="." unique_id=1962661046 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 0, -2.1000004)
+
+[node name="EvenWall12" parent="." unique_id=929812644 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, -2.1000004)
+
+[node name="BottomPlate18" parent="." unique_id=524094236 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20000005, -0.1, -2.1)
+
+[node name="BottomPlate19" parent="." unique_id=2116260812 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, -0.1, -3.500001)
+
+[node name="BottomPlate20" parent="." unique_id=1278766558 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1999999, -0.1, -3.500001)
+
+[node name="EvenWall13" parent="." unique_id=1710664975 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 0, -3.500001)
+
+[node name="EvenWall14" parent="." unique_id=1888288962 instance=ExtResource("3_fsl48")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, -3.500001)
+
+[node name="BottomPlate21" parent="." unique_id=385661173 instance=ExtResource("2_uwyo1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20000005, -0.1, -3.5000005)

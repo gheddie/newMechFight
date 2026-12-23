@@ -1,0 +1,16 @@
+[gd_scene format=3 uid="uid://b2wqgndaumodg"]
+
+[ext_resource type="PackedScene" uid="uid://cd7yngwhs176j" path="res://blender_playground/single/even_wall/even_wall.gltf" id="1_j4fr7"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_c8xrl"]
+points = PackedVector3Array(-0.9932981, 1.9931058, -0.7, 0.99781305, 1.9978147, 0.7, 0.9932981, 1.9933002, -0.7, 0.99781305, 0.0023841653, 0.7, -0.99781305, 1.9976194, 0.7, -0.9932981, 0.006898629, -0.7, -0.99781305, 0.0023841653, 0.7, 0.9932981, 0.006898629, -0.7)
+
+[node name="EvenWall" type="StaticBody3D" unique_id=292858287]
+
+[node name="even_wall" parent="." unique_id=738484963 instance=ExtResource("1_j4fr7")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1930680924]
+transform = Transform3D(-0.100000024, 0, 1.509958e-07, 0, 1, 0, -1.5099584e-08, 0, -1, 0, 0, 0)
+shape = SubResource("ConvexPolygonShape3D_c8xrl")
+
+[editable path="even_wall"]

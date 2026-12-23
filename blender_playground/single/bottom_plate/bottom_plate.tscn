@@ -1,0 +1,13 @@
+[gd_scene format=3 uid="uid://upqmod87gyqr"]
+
+[ext_resource type="PackedScene" uid="uid://kschlp8mykvh" path="res://blender_playground/single/bottom_plate/bottom_plate.gltf" id="1_6raoa"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_plate"]
+size = Vector3(1.4, 0.2, 1.4)
+
+[node name="BottomPlate" type="StaticBody3D" unique_id=373652963]
+
+[node name="bottom_plate" parent="." unique_id=630122385 instance=ExtResource("1_6raoa")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1574449580]
+shape = SubResource("BoxShape3D_plate")
