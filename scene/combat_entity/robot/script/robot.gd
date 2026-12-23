@@ -585,6 +585,7 @@ func _build_weapon_context(target_node: Node3D = null) -> Dictionary:
 		"torso_yaw": torso_yaw,
 		"head_height": targeting.head_height,
 		"target": target_node,
+		"target_world_pos": targeting.current_target_world_pos,
 		"skeleton": animator.skeleton,
 		"forearm_l_idx": animator.forearm_l_bone_idx,
 		"forearm_r_idx": animator.forearm_r_bone_idx,

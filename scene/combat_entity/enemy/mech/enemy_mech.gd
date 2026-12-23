@@ -34,7 +34,9 @@ enum AIState {
 @export var lose_target_range: float = 54.0
 @export var preferred_combat_distance: float = 16.0
 @export var min_combat_distance: float = 9.0
+@export var no_los_close_in_offset: float = 4.5 ## Verkürzt die Zieldistanz kurzzeitig bei verdeckter Sichtlinie
 @export var strafe_switch_interval: Vector2 = Vector2(3.5, 6.5)
+@export var hit_strafe_flip_delay: float = 0.45 ## Verzögerter Richtungswechsel nach einem Treffer
 @export var weapon_range: float = 45.0
 @export var autocannon_preferred_range: float = 19.0 ## Darunter wechselt die KI bevorzugt auf die Schnellfeuerkanone
 @export var aim_fire_tolerance_deg: float = 10.0
@@ -69,6 +71,7 @@ var target_world_pos: Vector3 = Vector3.ZERO
 
 var _strafe_dir: float = 1.0
 var _strafe_timer: float = 0.0
+var _hit_flip_timer: float = -1.0
 var _patrol_target: Vector3 = Vector3.ZERO
 var _patrol_wait_timer: float = 0.0
 var _flash_material: StandardMaterial3D
@@ -128,13 +131,19 @@ func _on_enemy_ready() -> void:
 	_apply_enemy_visual_tint()
 	_cache_mech_meshes()
 
-
 func _physics_process(delta: float) -> void:
 	if is_destroyed:
 		return
 
 	time_passed += delta
 	_update_hit_flash(delta)
+
+	if _hit_flip_timer >= 0.0:
+		_hit_flip_timer -= delta
+		if _hit_flip_timer <= 0.0:
+			_hit_flip_timer = -1.0
+			_strafe_dir = -_strafe_dir
+			_reset_strafe_timer()
 
 	if not is_on_floor():
 		velocity += get_gravity() * delta
@@ -175,8 +184,9 @@ func _physics_process(delta: float) -> void:
 		var dir_to_robot := flat_to_robot / maxf(dist, 0.001)
 		var right_of_robot := Vector3(-dir_to_robot.z, 0.0, dir_to_robot.x)
 
+		var effective_pref_dist: float = preferred_combat_distance if has_los else maxf(min_combat_distance, preferred_combat_distance - no_los_close_in_offset)
 		var radial := 0.0
-		if dist > preferred_combat_distance + 2.5:
+		if dist > effective_pref_dist + 2.5:
 			radial = 0.85
 		elif dist < min_combat_distance:
 			radial = -0.75
@@ -267,6 +277,7 @@ func _update_combat_weapons(robot: Node3D, desired_torso_yaw: float) -> void:
 		"torso_yaw": torso_yaw,
 		"head_height": head_height,
 		"target": robot,
+		"target_world_pos": target_world_pos,
 		"skeleton": animator.skeleton,
 		"forearm_l_idx": animator.forearm_l_bone_idx,
 		"forearm_r_idx": animator.forearm_r_bone_idx,
@@ -295,6 +306,8 @@ func _pick_new_patrol_target() -> void:
 
 func _on_enemy_damage_taken(_amount: float) -> void:
 	ai_state = AIState.COMBAT
+	if _hit_flip_timer < 0.0:
+		_hit_flip_timer = maxf(hit_strafe_flip_delay, 0.05)
 
 func _apply_enemy_visual_tint() -> void:
 	if not animator or not animator.skeleton:

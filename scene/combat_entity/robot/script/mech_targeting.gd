@@ -204,11 +204,12 @@ func update_targeting(
 				else:
 					locked_screen_positions.append(screen_pos)
 
-		is_aiming_at_drone = is_instance_valid(locked_target)
-		if is_aiming_at_drone:
-			lock_progress = 1.0
+		if is_instance_valid(locked_target):
+			lock_progress = minf(lock_progress + delta / maxf(lock_on_time, 0.01), 1.0)
 		else:
 			lock_progress = maxf(lock_progress - lock_decay_rate * delta, 0.0)
+
+		is_aiming_at_drone = is_instance_valid(locked_target) and lock_progress >= 1.0
 
 	if cone_material:
 		cone_material.albedo_color = Color(1.0, 0.2, 0.2, 0.22) if is_aiming_at_drone else Color(0.15, 0.95, 0.55, 0.14)

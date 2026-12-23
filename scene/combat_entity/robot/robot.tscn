@@ -16,7 +16,7 @@ invert_turn_in_reverse = false
 sprint_heat_percent_per_overspeed_sec = 3.5
 overheat_shutdown_percent = 75.0
 max_torso_backward_pitch_deg = 10.0
-lock_on_time = 0.2
+lock_on_time = 0.9
 
 [node name="Mech_v5" parent="." unique_id=874000204 instance=ExtResource("1_xdia4")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
