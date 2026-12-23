@@ -105,23 +105,10 @@ func align_node_to_terrain(target: Node3D, align_speed: float = 1.0) -> void:
 
 	var tangent_x := Vector3(eps * 2.0, h_r - h_l, 0.0)
 	var tangent_z := Vector3(0.0, h_f - h_b, eps * 2.0)
-	var floor_normal := tangent_z.cross(tangent_x).normalized()
+	var floor_normal := tangent_z.cross(tangent_x)
 
 	var current_scale := target.scale
-	var current_basis := target.global_transform.basis.orthonormalized()
-	var forward := -current_basis.z
-	var right := forward.cross(floor_normal).normalized()
-	if right.length_squared() < 0.0001:
-		return
-	var aligned_forward := floor_normal.cross(right).normalized()
-	var target_basis := Basis(right, floor_normal, -aligned_forward).orthonormalized()
-
-	var blended_basis: Basis
-	if align_speed >= 1.0:
-		blended_basis = target_basis
-	else:
-		blended_basis = current_basis.slerp(target_basis, align_speed)
-
+	var blended_basis := Math3D.align_basis_to_normal(target.global_transform.basis, floor_normal, align_speed)
 	target.global_transform.basis = blended_basis.scaled(current_scale)
 
 func _create_terrain_material() -> StandardMaterial3D:

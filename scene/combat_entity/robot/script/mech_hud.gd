@@ -339,19 +339,12 @@ func _draw_enemy_radar(radar_center: Vector2, current_radius: float, font: Font)
 	draw_control.draw_line(radar_center + Vector2(-current_radius, 0.0), radar_center + Vector2(current_radius, 0.0), Color(primary_color.r, primary_color.g, primary_color.b, 0.18), 1.0)
 	draw_control.draw_line(radar_center + Vector2(0.0, -current_radius), radar_center + Vector2(0.0, current_radius), Color(primary_color.r, primary_color.g, primary_color.b, 0.18), 1.0)
 
-	# Blickrichtung des Torsos (oben = vorne)
-	var basis := Basis(Vector3.UP, radar_forward_yaw_rad)
-	var forward_vec := -basis.z
-	var right_vec := basis.x
-
 	for entry in radar_enemies:
 		var enemy_pos: Vector3 = entry["pos"]
 		var is_locked: bool = entry.get("locked", false)
-		var delta_world := Vector3(enemy_pos.x - radar_owner_pos.x, 0.0, enemy_pos.z - radar_owner_pos.z)
-		var local_x := delta_world.dot(right_vec)
-		var local_fwd := delta_world.dot(forward_vec)
+		var local_xz := Math3D.project_to_local_xz(radar_owner_pos, enemy_pos, radar_forward_yaw_rad)
 
-		var rel := Vector2(local_x, -local_fwd) / safe_range
+		var rel := Vector2(local_xz.x, -local_xz.y) / safe_range
 		var clamped := rel.length() > 1.0
 		if clamped:
 			rel = rel.normalized()

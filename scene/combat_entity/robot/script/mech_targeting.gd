@@ -114,15 +114,14 @@ func cycle_target(direction: int, owner_body: CharacterBody3D, torso_yaw: float)
 	return false
 
 func _is_point_in_pyramid(world_pos: Vector3, aim_origin: Vector3, head_basis: Basis) -> bool:
-	var to_target := world_pos - aim_origin
-	var forward_dist := to_target.dot(-head_basis.z)
-	if forward_dist < 0.2 or forward_dist > aim_range:
-		return false
-	var local_x := to_target.dot(head_basis.x)
-	var local_y := to_target.dot(head_basis.y)
-	var max_x := forward_dist * tan(deg_to_rad(pyramid_half_angle_x_deg))
-	var max_y := forward_dist * tan(deg_to_rad(pyramid_half_angle_y_deg))
-	return absf(local_x) <= max_x and absf(local_y) <= max_y
+	return Math3D.is_point_in_pyramid(
+		world_pos,
+		aim_origin,
+		head_basis,
+		pyramid_half_angle_x_deg,
+		pyramid_half_angle_y_deg,
+		aim_range
+	)
 
 func _find_drones_in_pyramid(owner_body: CharacterBody3D, aim_origin: Vector3, head_basis: Basis) -> Array[Node3D]:
 	var result: Array[Node3D] = []
@@ -160,7 +159,7 @@ func update_targeting(
 	locked_screen_positions = PackedVector2Array()
 	aim_dist = -1.0
 
-	var head_basis := owner_body.global_transform.basis.rotated(Vector3.UP, torso_yaw)
+	var head_basis := Math3D.build_torso_basis(owner_body.global_transform.basis, torso_yaw, torso_pitch)
 	head_basis = head_basis.rotated(head_basis.x, torso_pitch)
 	var forward := -head_basis.z
 	var aim_origin := owner_body.global_position + Vector3.UP * head_height + forward * 0.35

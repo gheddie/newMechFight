@@ -60,46 +60,47 @@ func _execute_fire(context: Dictionary) -> bool:
 	var torso_yaw: float = context.get("torso_yaw", 0.0)
 	var head_height: float = context.get("head_height", 1.45)
 
-	var bone_idx: int = forearm_l_idx if _next_left else forearm_r_idx
+	var bone_idx := forearm_l_idx if _next_left else forearm_r_idx
 	_next_left = not _next_left
 
-	var head_basis: Basis = owner_body.global_transform.basis.rotated(Vector3.UP, torso_yaw)
-	var torso_forward: Vector3 = -head_basis.z
-	var torso_right: Vector3 = head_basis.x
+	var head_basis := Math3D.build_torso_basis(owner_body.global_transform.basis, torso_yaw)
+	var torso_forward := -head_basis.z
+	var torso_right := head_basis.x
 
-	var side_offset: float = -0.38 if not _next_left else 0.38
-	var spawn_pos: Vector3 = owner_body.global_position + Vector3.UP * (head_height - 0.35) + torso_right * side_offset + torso_forward * 0.45
-	var shoot_dir: Vector3 = torso_forward
+	var side_offset := -0.38 if not _next_left else 0.38
+	var spawn_pos := owner_body.global_position + Vector3.UP * (head_height - 0.35) + torso_right * side_offset + torso_forward * 0.45
+	var shoot_dir := torso_forward
 
 	if skeleton and bone_idx != -1:
-		var bone_global: Transform3D = skeleton.global_transform * skeleton.get_bone_global_pose(bone_idx)
-		var arm_dir: Vector3 = (-bone_global.basis.y).normalized()
+		var bone_global := skeleton.global_transform * skeleton.get_bone_global_pose(bone_idx)
+		var arm_dir := (-bone_global.basis.y).normalized()
 		spawn_pos = bone_global.origin + arm_dir * forearm_muzzle_offset
 		shoot_dir = arm_dir
 
 	var target_world_pos: Variant = context.get("target_world_pos")
 	if target_world_pos is Vector3:
 		var aim_point: Vector3 = target_world_pos
-		var to_aim: Vector3 = aim_point - spawn_pos
-		if to_aim.length_squared() > 0.25 and to_aim.normalized().dot(torso_forward) > 0.2:
+		var to_aim := aim_point - spawn_pos
+		if to_aim.length_squared() > 0.01 and to_aim.dot(torso_forward) > 0.0:
 			shoot_dir = to_aim.normalized()
 
 	if spread_deg > 0.0:
-		var spread_rad: float = deg_to_rad(spread_deg)
+		var spread_rad := deg_to_rad(spread_deg)
 		shoot_dir = (shoot_dir + torso_right * randf_range(-spread_rad, spread_rad) + Vector3.UP * randf_range(-spread_rad, spread_rad)).normalized()
 
+	var parent_node := owner_body.get_parent()
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.mesh = _shell_mesh
 	mesh_inst.material_override = _shell_material
 	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	owner_body.get_parent().add_child(mesh_inst)
+	parent_node.add_child(mesh_inst)
 	mesh_inst.global_position = spawn_pos
 
-	var up_ref: Vector3 = Vector3.UP if absf(shoot_dir.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
+	var up_ref := Vector3.UP if absf(shoot_dir.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
 	mesh_inst.look_at(spawn_pos + shoot_dir, up_ref)
 	mesh_inst.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 
-	_spawn_muzzle_flash(owner_body.get_parent(), spawn_pos)
+	_spawn_muzzle_flash(parent_node, spawn_pos)
 
 	_active_shells.append({
 		"node": mesh_inst,
@@ -148,11 +149,11 @@ func tick(delta: float, owner_body: CharacterBody3D, max_range: float) -> void:
 		return
 
 	var space_state := owner_body.get_world_3d().direct_space_state
-	var max_dist: float = max_range * 1.25
-	var exclude: Array[RID] = [owner_body.get_rid()]
+	var max_dist := max_range * 1.25
+	var exclude := [owner_body.get_rid()]
 
 	for i in range(_active_shells.size() - 1, -1, -1):
-		var shell: Dictionary = _active_shells[i]
+		var shell := _active_shells[i]
 		var mesh_inst: MeshInstance3D = shell["node"]
 		if not is_instance_valid(mesh_inst):
 			_active_shells.remove_at(i)
@@ -160,8 +161,8 @@ func tick(delta: float, owner_body: CharacterBody3D, max_range: float) -> void:
 
 		var pos: Vector3 = shell["pos"]
 		var dir: Vector3 = shell["dir"]
-		var step_dist: float = projectile_speed * delta
-		var next_pos: Vector3 = pos + dir * step_dist
+		var step_dist := projectile_speed * delta
+		var next_pos := pos + dir * step_dist
 
 		var query := PhysicsRayQueryParameters3D.create(pos, next_pos)
 		query.exclude = exclude

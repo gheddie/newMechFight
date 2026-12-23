@@ -162,7 +162,7 @@ func _physics_process(delta: float) -> void:
 			_prev_robot_pos = robot.global_position
 			_has_prev_robot_pos = true
 
-			var to_jeep := Vector3(global_position.x - robot.global_position.x, 0.0, global_position.z - robot.global_position.z)
+			var to_jeep := Math3D.flat_delta(robot.global_position, global_position)
 			var dist := to_jeep.length()
 			if dist <= detection_radius:
 				handled_by_robot_ai = true
@@ -230,13 +230,13 @@ func _physics_process(delta: float) -> void:
 		target_pos.x = clampf(target_pos.x, -max_x, max_x)
 		target_pos.z = clampf(target_pos.z, -max_z, max_z)
 
-		var horiz_delta := Vector3(target_pos.x - global_position.x, 0.0, target_pos.z - global_position.z)
+		var horiz_delta := Math3D.flat_delta(global_position, target_pos)
 		var dist_to_target := horiz_delta.length()
 		if dist_to_target > 0.35:
 			desired_travel_dir = horiz_delta / dist_to_target
 			desired_speed_mag = minf(move_speed, dist_to_target * 2.5)
 
-	var car_forward := Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z).normalized()
+	var car_forward := Math3D.flat_forward(global_transform.basis)
 	if obstacle_avoidance_enabled and desired_speed_mag > 0.05 and desired_travel_dir.length_squared() > 0.001:
 		var probe_forward := -car_forward if want_reverse else car_forward
 		var avoid_result := _apply_obstacle_avoidance(desired_travel_dir, probe_forward, want_reverse)
@@ -270,7 +270,7 @@ func _physics_process(delta: float) -> void:
 	var yaw_rate := (_signed_speed / safe_wheelbase) * tan(_steer_angle)
 	rotate_object_local(Vector3.UP, yaw_rate * delta)
 
-	var updated_forward := Vector3(-global_transform.basis.z.x, 0.0, -global_transform.basis.z.z).normalized()
+	var updated_forward := Math3D.flat_forward(global_transform.basis)
 	velocity.x = updated_forward.x * _signed_speed
 	velocity.z = updated_forward.z * _signed_speed
 
@@ -338,22 +338,10 @@ func _apply_obstacle_avoidance(desired_dir: Vector3, probe_forward: Vector3, wan
 
 func _align_to_floor(delta: float) -> void:
 	var target_normal := get_floor_normal() if is_on_floor() else Vector3.UP
-	if target_normal.length_squared() < 0.001:
-		target_normal = Vector3.UP
-	target_normal = target_normal.normalized()
-
 	var current_scale := scale
-	var current_basis := global_transform.basis.orthonormalized()
-	var forward := -current_basis.z
-	var right := forward.cross(target_normal)
-	if right.length_squared() < 0.0001:
-		return
-	right = right.normalized()
-	var aligned_forward := target_normal.cross(right).normalized()
-	var target_basis := Basis(right, target_normal, -aligned_forward).orthonormalized()
-
 	var weight := clampf(floor_align_speed * delta, 0.0, 1.0)
-	global_transform.basis = current_basis.slerp(target_basis, weight).scaled(current_scale)
+	var aligned := Math3D.align_basis_to_normal(global_transform.basis, target_normal, weight)
+	global_transform.basis = aligned.scaled(current_scale)
 
 func _update_animation_state(horiz_speed: float, is_reversing: bool = false) -> void:
 	if not anim_player:

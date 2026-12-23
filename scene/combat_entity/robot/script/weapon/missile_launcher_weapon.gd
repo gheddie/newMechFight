@@ -51,7 +51,7 @@ func _fire_salvo(
 		if not is_instance_valid(owner_body) or not owner_body.is_inside_tree():
 			break
 
-		var head_basis := owner_body.global_transform.basis.rotated(Vector3.UP, torso_yaw)
+		var head_basis := Math3D.build_torso_basis(owner_body.global_transform.basis, torso_yaw)
 		var forward := -head_basis.z
 		var right := head_basis.x
 		var side := -1.0 if (i % 2 == 0) else 1.0

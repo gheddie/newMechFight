@@ -180,7 +180,7 @@ func _physics_process(delta: float) -> void:
 			_strafe_dir = -_strafe_dir
 			_reset_strafe_timer()
 
-		var flat_to_robot := Vector3(robot.global_position.x - global_position.x, 0.0, robot.global_position.z - global_position.z)
+		var flat_to_robot := Math3D.flat_delta(global_position, robot.global_position)
 		var dist := flat_to_robot.length()
 		var dir_to_robot := flat_to_robot / maxf(dist, 0.001)
 		var right_of_robot := Vector3(-dir_to_robot.z, 0.0, dir_to_robot.x)
@@ -195,7 +195,7 @@ func _physics_process(delta: float) -> void:
 		desired_move_dir = (dir_to_robot * radial + right_of_robot * (_strafe_dir * 0.7)).normalized()
 		desired_speed_ratio = 0.85 if has_los else 1.0
 	else:
-		var to_patrol := Vector3(_patrol_target.x - global_position.x, 0.0, _patrol_target.z - global_position.z)
+		var to_patrol := Math3D.flat_delta(global_position, _patrol_target)
 		if to_patrol.length() <= 0.8:
 			_patrol_wait_timer -= delta
 			if _patrol_wait_timer <= 0.0:
