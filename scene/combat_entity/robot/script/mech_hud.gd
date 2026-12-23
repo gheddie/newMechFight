@@ -16,6 +16,12 @@ extends CanvasLayer
 @export_group("Schnellfeuer-Trefferindikator")
 @export var autocannon_indicator_spin_speed: float = 2.8 ## Rotationsgeschwindigkeit in rad/s
 
+@export_group("Gegner-Radar (mittig rechts)")
+@export var radar_enabled: bool = true
+@export var radar_radius: float = 68.0
+@export var radar_margin_right: float = 28.0
+@export var radar_range: float = 55.0
+
 var draw_control: Control
 var leg_heading_deg: float = 0.0
 var torso_yaw_deg: float = 0.0
@@ -31,6 +37,10 @@ var show_autocannon_hit_diamond: bool = false
 var autocannon_indicator_angle: float = 0.0
 var locked_target_screen_pos: Vector2 = Vector2(-1.0, -1.0)
 var locked_target_screen_positions: PackedVector2Array = PackedVector2Array()
+
+var radar_owner_pos: Vector3 = Vector3.ZERO
+var radar_forward_yaw_rad: float = 0.0
+var radar_enemies: Array[Dictionary] = []
 
 func _ready() -> void:
 	draw_control = Control.new()
@@ -69,6 +79,11 @@ func set_locked_target_screen_pos(pos: Vector2) -> void:
 
 func set_locked_target_screen_positions(positions: PackedVector2Array) -> void:
 	locked_target_screen_positions = positions
+	
+func set_radar_data(owner_pos: Vector3, forward_yaw_rad: float, enemies: Array[Dictionary]) -> void:
+	radar_owner_pos = owner_pos
+	radar_forward_yaw_rad = forward_yaw_rad
+	radar_enemies = enemies
 
 func set_aim_cone_points(_points: PackedVector2Array) -> void:
 	pass
@@ -89,6 +104,10 @@ func _on_draw_hud() -> void:
 	var vp_size := draw_control.get_viewport_rect().size
 	var center := vp_size * 0.5
 	var font := ThemeDB.fallback_font
+	if radar_enabled:
+		var radar_center := Vector2(vp_size.x - radar_radius - radar_margin_right, center.y)
+		_draw_enemy_radar(radar_center, font)
+
 
 	if target_locked:
 		for pos in locked_target_screen_positions:
@@ -286,3 +305,56 @@ func _draw_speed_bar(pos: Vector2, font: Font) -> void:
 	var kmh := int(round(current_speed * 36.0))
 	var prefix := "-" if is_reversing else ""
 	draw_control.draw_string(font, Vector2(top_left.x - 16.0, rect.end.y + 16.0), "%s%d KPH" % [prefix, kmh], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, fill_col)
+
+func _draw_enemy_radar(radar_center: Vector2, font: Font) -> void:
+	var safe_range := maxf(radar_range, 1.0)
+	var usable_r := radar_radius - 6.0
+
+	# Hintergrund & Ringe
+	draw_control.draw_circle(radar_center, radar_radius, bg_tint)
+	draw_control.draw_arc(radar_center, radar_radius, 0.0, TAU, 48, Color(primary_color.r, primary_color.g, primary_color.b, 0.55), 1.5)
+	draw_control.draw_arc(radar_center, radar_radius * 0.5, 0.0, TAU, 36, Color(primary_color.r, primary_color.g, primary_color.b, 0.25), 1.0)
+
+	# Fadenkreuz-Linien im Radar
+	draw_control.draw_line(radar_center + Vector2(-radar_radius, 0.0), radar_center + Vector2(radar_radius, 0.0), Color(primary_color.r, primary_color.g, primary_color.b, 0.18), 1.0)
+	draw_control.draw_line(radar_center + Vector2(0.0, -radar_radius), radar_center + Vector2(0.0, radar_radius), Color(primary_color.r, primary_color.g, primary_color.b, 0.18), 1.0)
+
+	# Blickrichtung des Torsos (oben = vorne)
+	var basis := Basis(Vector3.UP, radar_forward_yaw_rad)
+	var forward_vec := -basis.z
+	var right_vec := basis.x
+
+	for entry in radar_enemies:
+		var enemy_pos: Vector3 = entry["pos"]
+		var is_locked: bool = entry.get("locked", false)
+		var delta_world := Vector3(enemy_pos.x - radar_owner_pos.x, 0.0, enemy_pos.z - radar_owner_pos.z)
+		var local_x := delta_world.dot(right_vec)
+		var local_fwd := delta_world.dot(forward_vec)
+
+		var rel := Vector2(local_x, -local_fwd) / safe_range
+		var clamped := rel.length() > 1.0
+		if clamped:
+			rel = rel.normalized()
+
+		var dot_pos := radar_center + rel * usable_r
+		var dot_col := crosshair_locked_color if is_locked else secondary_color
+		var dot_r := 4.8 if is_locked else (3.2 if clamped else 4.0)
+		draw_control.draw_circle(dot_pos, dot_r + 1.2, Color(0.02, 0.05, 0.07, 0.9))
+		draw_control.draw_circle(dot_pos, dot_r, dot_col)
+
+	# Spieler-Punkt in der Mitte
+	draw_control.draw_colored_polygon(PackedVector2Array([
+		radar_center + Vector2(0.0, -5.0),
+		radar_center + Vector2(-4.0, 4.0),
+		radar_center + Vector2(4.0, 4.0)
+	]), primary_color)
+
+	draw_control.draw_string(
+		font,
+		radar_center + Vector2(-28.0, radar_radius + 15.0),
+		"RADAR %dm" % int(round(safe_range)),
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		10,
+		Color(primary_color.r, primary_color.g, primary_color.b, 0.85)
+	)

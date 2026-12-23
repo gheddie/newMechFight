@@ -87,6 +87,9 @@ const MechAnimatorScript = preload("res://scene/combat_entity/robot/script/mech_
 @export var rocket_pitch_jitter: float = 0.06
 @export var gun_pitch_jitter: float = 0.05
 
+@export_group("Gegner-Radar")
+@export var radar_range: float = 55.0
+
 @onready var mech_model: Node3D = $Mech_v5
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
@@ -858,6 +861,22 @@ func _push_hud_telemetry(signed_speed: float) -> void:
 		var cooldown_ratio: float = launcher.get_cooldown_ratio() if launcher else 1.0
 		var firing_salvo: bool = launcher.is_firing_sequence if launcher else false
 		hud.set_missile_status(cooldown_ratio, targeting.is_aiming_at_drone, firing_salvo)
+		
+	if hud.has_method("set_radar_data"):
+		var radar_entries: Array[Dictionary] = []
+		for node in get_tree().get_nodes_in_group("enemies"):
+			var enemy := node as Node3D
+			if not is_instance_valid(enemy) or not enemy.is_inside_tree() or not enemy.visible:
+				continue
+			if "is_destroyed" in enemy and enemy.get("is_destroyed"):
+				continue
+			radar_entries.append({
+				"pos": enemy.global_position,
+				"locked": enemy == targeting.locked_target,
+			})
+		hud.set("radar_range", radar_range)
+		hud.set_radar_data(global_position, rotation.y + torso_yaw, radar_entries)
+		
 	hud.update_telemetry(
 		rotation.y,
 		torso_yaw,
