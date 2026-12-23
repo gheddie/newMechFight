@@ -48,7 +48,7 @@ const MechAnimatorScript = preload("res://scene/combat_entity/robot/script/mech_
 
 @export_group("Gyro-Torso")
 @export var torso_turn_speed: float = 1.8
-@export var torso_pitch_speed: float = 1.2
+@export var torso_pitch_speed: float = 0.55
 @export var torso_center_speed: float = 6.0
 @export var torso_center_duration: float = 0.5
 @export_range(10.0, 170.0, 5.0) var max_torso_angle_deg: float = 95.0
@@ -621,9 +621,11 @@ func _update_model_slope_alignment(delta: float) -> void:
 
 
 func _build_weapon_context(target_node: Node3D = null) -> Dictionary:
+	var effective_aim_pitch: float = torso_pitch + _get_model_slope_pitch()
 	return {
 		"owner_body": self,
 		"torso_yaw": torso_yaw,
+		"torso_pitch": effective_aim_pitch,
 		"head_height": targeting.head_height,
 		"target": target_node,
 		"target_world_pos": targeting.current_target_world_pos,
@@ -660,7 +662,8 @@ func _handle_rudder_target_switch(active: MechWeapon) -> void:
 		step = _last_rudder_step
 
 	if step != 0 and step != _last_rudder_step:
-		targeting.cycle_target(step, self, torso_yaw)
+		var effective_aim_pitch: float = torso_pitch + _get_model_slope_pitch()
+		targeting.cycle_target(step, self, torso_yaw, effective_aim_pitch)
 	_last_rudder_step = step
 
 func _play_rocket_launch_sound() -> void:
@@ -841,7 +844,7 @@ func _on_center_torso() -> void:
 		)
 
 func _on_mixer_applied() -> void:
-	var effective_pitch := torso_pitch - deg_to_rad(shutdown_spine_pitch_deg) * shutdown_pose_weight
+	var effective_pitch := torso_pitch + _get_model_slope_pitch() - deg_to_rad(shutdown_spine_pitch_deg) * shutdown_pose_weight
 	var effective_forearm_weight := weapons.forearm_aim_weight * (1.0 - shutdown_pose_weight)
 	animator.apply_bone_overrides(
 		self,

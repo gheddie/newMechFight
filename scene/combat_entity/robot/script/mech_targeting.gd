@@ -86,33 +86,6 @@ static func get_drone_root(obj: Object) -> Node3D:
 		current = current.get_parent()
 	return null
 
-func cycle_target(direction: int, owner_body: CharacterBody3D, torso_yaw: float) -> bool:
-	if direction == 0 or locked_targets.size() < 2 or not is_instance_valid(locked_target):
-		return false
-
-	var head_basis := owner_body.global_transform.basis.rotated(Vector3.UP, torso_yaw)
-	var right_vec := head_basis.x
-	var current_side := (get_target_aim_position(locked_target) - owner_body.global_position).dot(right_vec)
-
-	var best_drone: Node3D = null
-	var best_delta := INF
-	for drone in locked_targets:
-		if drone == locked_target or not is_instance_valid(drone):
-			continue
-		var side_val := (get_target_aim_position(drone) - owner_body.global_position).dot(right_vec)
-		var diff := side_val - current_side
-		if direction > 0 and diff > 0.001 and diff < best_delta:
-			best_delta = diff
-			best_drone = drone
-		elif direction < 0 and diff < -0.001 and absf(diff) < best_delta:
-			best_delta = absf(diff)
-			best_drone = drone
-
-	if best_drone != null:
-		locked_target = best_drone
-		return true
-	return false
-
 func _is_point_in_pyramid(world_pos: Vector3, aim_origin: Vector3, head_basis: Basis) -> bool:
 	return Math3D.is_point_in_pyramid(
 		world_pos,
@@ -160,7 +133,6 @@ func update_targeting(
 	aim_dist = -1.0
 
 	var head_basis := Math3D.build_torso_basis(owner_body.global_transform.basis, torso_yaw, torso_pitch)
-	head_basis = head_basis.rotated(head_basis.x, torso_pitch)
 	var forward := -head_basis.z
 	var aim_origin := owner_body.global_position + Vector3.UP * head_height + forward * 0.35
 
@@ -197,11 +169,15 @@ func update_targeting(
 	if not lock_enabled:
 		clear_lock()
 	else:
+		var prev_target := locked_target
 		locked_targets = _find_drones_in_pyramid(owner_body, aim_origin, head_basis)
 		if locked_targets.is_empty():
 			locked_target = null
 		elif not is_instance_valid(locked_target) or not locked_targets.has(locked_target):
-			locked_target = locked_targets[0]
+			locked_target = _pick_closest_to_forward(locked_targets, aim_origin, forward)
+
+		if locked_target != prev_target:
+			lock_progress = 0.0
 
 		if is_instance_valid(locked_target):
 			lock_progress = minf(lock_progress + delta / maxf(lock_on_time, 0.01), 1.0)
@@ -221,3 +197,45 @@ func update_targeting(
 
 	if cone_material:
 		cone_material.albedo_color = Color(1.0, 0.2, 0.2, 0.22) if is_aiming_at_drone else Color(0.15, 0.95, 0.55, 0.14)
+
+func _pick_closest_to_forward(candidates: Array[Node3D], aim_origin: Vector3, forward: Vector3) -> Node3D:
+	var best_drone: Node3D = null
+	var best_dot := -INF
+	for drone in candidates:
+		if not is_instance_valid(drone):
+			continue
+		var to_drone := (get_target_aim_position(drone) - aim_origin).normalized()
+		var alignment := forward.dot(to_drone)
+		if alignment > best_dot:
+			best_dot = alignment
+			best_drone = drone
+	return best_drone
+
+func cycle_target(direction: int, owner_body: CharacterBody3D, torso_yaw: float, torso_pitch: float = 0.0) -> bool:
+	if direction == 0 or locked_targets.size() < 2 or not is_instance_valid(locked_target):
+		return false
+
+	var head_basis := Math3D.build_torso_basis(owner_body.global_transform.basis, torso_yaw, torso_pitch)
+	var right_vec := head_basis.x
+	var current_side := (get_target_aim_position(locked_target) - owner_body.global_position).dot(right_vec)
+
+	var best_drone: Node3D = null
+	var best_delta := INF
+	for drone in locked_targets:
+		if drone == locked_target or not is_instance_valid(drone):
+			continue
+		var side_val := (get_target_aim_position(drone) - owner_body.global_position).dot(right_vec)
+		var diff := side_val - current_side
+		if direction > 0 and diff > 0.001 and diff < best_delta:
+			best_delta = diff
+			best_drone = drone
+		elif direction < 0 and diff < -0.001 and absf(diff) < best_delta:
+			best_delta = absf(diff)
+			best_drone = drone
+
+	if best_drone != null:
+		locked_target = best_drone
+		lock_progress = 0.0
+		is_aiming_at_drone = false
+		return true
+	return false
