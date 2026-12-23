@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://cth3bfqj5kamo" path="res://scene/asset/obstacle/sphere_cab/sphere_cap_obstacle.gd" id="1_cap"]
+
+[node name="SphereCapObstacle" type="StaticBody3D"]
+script = ExtResource("1_cap")
+radius = 5.0
+height_ratio_of_radius = 0.2
+radial_segments = 32
+ring_segments = 10
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]

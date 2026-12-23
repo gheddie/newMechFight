@@ -7,6 +7,9 @@
 [ext_resource type="PackedScene" uid="uid://c1p4tkueu102p" path="res://scene/asset/bcu/bcu.tscn" id="5_606ex"]
 [ext_resource type="PackedScene" uid="uid://blwmc4jckbrxl" path="res://scene/asset/fan/Fan.tscn" id="6_vehno"]
 [ext_resource type="PackedScene" uid="uid://h56isc6ornvs" path="res://scene/combat_entity/enemy/mech/enemy_mech.tscn" id="7_amr1k"]
+[ext_resource type="PackedScene" path="res://scene/asset/obstacle/ramp/plateau_three_ramps.tscn" id="8_jf1kn"]
+[ext_resource type="PackedScene" path="res://scene/asset/obstacle/sphere_cab/sphere_cap_obstacle.tscn" id="9_1lisn"]
+[ext_resource type="PackedScene" path="res://scene/asset/obstacle/ramp/plateau_three_ramps_65deg.tscn" id="10_1lisn"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
@@ -70,8 +73,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.991941, 0.5999998, -4.6495
 [node name="EnemyMech" parent="." unique_id=1039362955 instance=ExtResource("7_amr1k")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2755339, 0.010000236, -8.491281)
 
-[node name="EnemyMech2" parent="." unique_id=528615802 instance=ExtResource("7_amr1k")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.9125075, 0.010000117, -5.9641514)
+[node name="PlateauWithThreeRamps" parent="." unique_id=1824436926 instance=ExtResource("8_jf1kn")]
+transform = Transform3D(-4.371139e-08, -4.371139e-08, -1, 4.371139e-08, 1, -4.371139e-08, 1, -4.371139e-08, -4.3711385e-08, -8.7658, 4.7683716e-07, 0.2363429)
 
-[node name="EnemyMech3" parent="." unique_id=1293749200 instance=ExtResource("7_amr1k")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.6414933, 0.010000236, -1.4761066)
+[node name="SphereCapObstacle" parent="." unique_id=433914221 instance=ExtResource("9_1lisn")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.737114, 0, 9.7730055)
+
+[node name="PlateauWithThreeSteepRamps" parent="." unique_id=226698393 instance=ExtResource("10_1lisn")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.825389, 5.9604645e-08, -12.199753)

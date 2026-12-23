@@ -99,6 +99,11 @@ const MechAnimatorScript = preload("res://scene/combat_entity/robot/script/mech_
 @onready var rocket_launch_player: AudioStreamPlayer3D = get_node_or_null("RocketLaunchPlayer3D")
 @onready var autocannon_player: AudioStreamPlayer3D = get_node_or_null("AutocannonPlayer3D")
 
+@export_group("Boden-Ausrichtung")
+@export var align_model_to_slope: bool = true
+@export var slope_align_speed: float = 10.0
+@export_range(0.0, 45.0, 1.0) var max_model_slope_deg: float = 25.0
+
 var input_ctrl: MechInputScript
 var targeting: MechTargetingScript
 var weapons: MechWeaponsScript
@@ -144,6 +149,8 @@ var _hp_bar: ProgressBar
 var _hp_fill_style: StyleBoxFlat
 var _hp_status_label: Label
 
+var _base_mech_model_basis: Basis = Basis.IDENTITY
+
 func _ready() -> void:
 	super._ready()
 	add_to_group("player")
@@ -151,6 +158,7 @@ func _ready() -> void:
 	spring_arm.add_excluded_object(get_rid())
 	base_camera_pivot_pos = camera_pivot.position
 	base_cockpit_camera_rot = cockpit_camera.rotation
+	_base_mech_model_basis = mech_model.transform.basis
 
 	_setup_heat_ui()
 	_update_heat_ui()
@@ -546,6 +554,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = forward_dir.x * forward_speed + right_dir.x * lateral_speed
 		velocity.z = forward_dir.z * forward_speed + right_dir.z * lateral_speed
 	move_and_slide()
+	_update_model_slope_alignment(delta)
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	var signed_speed := 0.0 if is_overheated else velocity.dot(forward_dir)
@@ -586,6 +595,26 @@ func _physics_process(delta: float) -> void:
 	if not is_overheated and active != null and active.fire_on_hold and input_ctrl.is_fire_held():
 		if weapons.try_fire_active(_build_weapon_context()):
 			_add_heat(active.heat_per_shot)
+			
+func _update_model_slope_alignment(delta: float) -> void:
+	if not align_model_to_slope or not is_instance_valid(mech_model):
+		return
+
+	var target_normal: Vector3 = get_floor_normal() if is_on_floor() else Vector3.UP
+	var max_rad: float = deg_to_rad(max_model_slope_deg)
+	var slope_angle: float = Vector3.UP.angle_to(target_normal)
+	if slope_angle > max_rad and slope_angle > 0.0001:
+		target_normal = Vector3.UP.slerp(target_normal, max_rad / slope_angle).normalized()
+
+	var desired_world_basis: Basis = Math3D.align_basis_to_normal(
+		global_transform.basis * _base_mech_model_basis,
+		target_normal,
+		1.0
+	)
+	var desired_local_basis: Basis = (global_transform.basis.inverse() * desired_world_basis).orthonormalized()
+	var blend: float = clampf(slope_align_speed * delta, 0.0, 1.0)
+	mech_model.transform.basis = mech_model.transform.basis.orthonormalized().slerp(desired_local_basis, blend)
+
 
 func _build_weapon_context(target_node: Node3D = null) -> Dictionary:
 	return {
@@ -823,8 +852,31 @@ func _on_mixer_applied() -> void:
 		weapons.forearm_max_up_angle_deg,
 		weapons.forearm_max_down_angle_deg
 	)
+	_stabilize_spine_vertical()
 	if shutdown_pose_weight > 0.001 and animator.skeleton:
 		_apply_shutdown_pose(shutdown_pose_weight)
+		
+func _stabilize_spine_vertical() -> void:
+	if not align_model_to_slope or not animator or not animator.skeleton:
+		return
+	var spine_idx: int = animator.skeleton.find_bone("Spine")
+	if spine_idx == -1:
+		return
+
+	# Reine Kippung im Skelett-Raum (inkl. der 180°-Grunddrehung von Mech_v5)
+	var model_tilt_in_skeleton: Basis = (_base_mech_model_basis.inverse() * mech_model.transform.basis).orthonormalized()
+	var parent_idx: int = animator.skeleton.get_bone_parent(spine_idx)
+	var parent_basis: Basis = (
+		animator.skeleton.get_bone_global_pose(parent_idx).basis
+		if parent_idx != -1
+		else Basis.IDENTITY
+	)
+
+	# Gegenrotation in den lokalen Raum des Spine-Elternknochens transformieren
+	var counter_basis_local: Basis = (parent_basis.inverse() * model_tilt_in_skeleton.inverse() * parent_basis).orthonormalized()
+	var counter_rot: Quaternion = counter_basis_local.get_rotation_quaternion()
+	var current_spine_rot: Quaternion = animator.skeleton.get_bone_pose_rotation(spine_idx)
+	animator.skeleton.set_bone_pose_rotation(spine_idx, (counter_rot * current_spine_rot).normalized())
 
 func _apply_shutdown_pose(weight: float) -> void:
 	var skel := animator.skeleton
