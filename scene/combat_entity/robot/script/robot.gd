@@ -1029,9 +1029,12 @@ func _on_damage_taken(_amount: float) -> void:
 
 func _on_destroyed() -> void:
 	_update_hp_ui()
-	var level := get_tree().current_scene as BaseLevel
-	if level:
-		level._fail_level()
+	var level := get_tree().current_scene
+	if is_instance_valid(level):
+		if level.has_method("_fail_level"):
+			level.call("_fail_level")
+		elif level.has_method("FailLevel"):
+			level.call("FailLevel")
 
 func _get_model_slope_pitch() -> float:
 	if not align_model_to_slope or not is_instance_valid(mech_model):

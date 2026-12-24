@@ -46,6 +46,11 @@ public partial class BaseLevelCs : Node3D
 			(uint)ConnectFlags.OneShot);
 	}
 
+	public void register_enemy(Node enemy)
+	{
+		RegisterEnemy(enemy);
+	}
+
 	public void UnregisterEnemy(Node enemy)
 	{
 		if (!_registeredEnemies.Contains(enemy))
@@ -58,6 +63,11 @@ public partial class BaseLevelCs : Node3D
 		{
 			SuceedLevel();
 		}
+	}
+
+	public void unregister_enemy(Node enemy)
+	{
+		UnregisterEnemy(enemy);
 	}
 
 	protected virtual bool IsEnemyNode(Node node)
@@ -74,14 +84,24 @@ public partial class BaseLevelCs : Node3D
 			|| node.IsInGroup("enemies");
 	}
 
-	protected void FailLevel()
+	public void FailLevel()
 	{
-		ShowEndOverlay("MECH ZERSTÖRT", new Color(1.0f, 0.25f, 0.22f, 1.0f));
+		CallDeferred(MethodName.ShowEndOverlay, "MECH ZERSTÖRT", new Color(1.0f, 0.25f, 0.22f, 1.0f));
+	}
+
+	public void fail_level()
+	{
+		FailLevel();
+	}
+
+	public void _fail_level()
+	{
+		FailLevel();
 	}
 
 	public void SuceedLevel()
 	{
-		ShowEndOverlay("Erfolg", new Color(0.25f, 1.0f, 0.45f, 1.0f));
+		CallDeferred(MethodName.ShowEndOverlay, "Erfolg", new Color(0.25f, 1.0f, 0.45f, 1.0f));
 	}
 
 	public void suceed_level()
@@ -103,21 +123,25 @@ public partial class BaseLevelCs : Node3D
 		_endUiLayer = new CanvasLayer
 		{
 			Name = "EndOverlay",
-			Layer = 20,
+			Layer = 100,
 			ProcessMode = ProcessModeEnum.Always,
 		};
-		AddChild(_endUiLayer);
+		GetTree().Root.AddChild(_endUiLayer);
 
 		ColorRect backdrop = new ColorRect
 		{
 			Color = new Color(0.04f, 0.02f, 0.02f, 0.68f),
+			Size = GetViewport().GetVisibleRect().Size,
 		};
-		backdrop.SetAnchorsPreset(Control.LayoutPreset.FullRect);
 		_endUiLayer.AddChild(backdrop);
+		backdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
 
-		CenterContainer center = new CenterContainer();
-		center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+		CenterContainer center = new CenterContainer
+		{
+			Size = backdrop.Size,
+		};
 		backdrop.AddChild(center);
+		center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
 
 		VBoxContainer box = new VBoxContainer
 		{
@@ -149,6 +173,10 @@ public partial class BaseLevelCs : Node3D
 
 	private void OnRestartPressed()
 	{
+		if (IsInstanceValid(_endUiLayer))
+		{
+			_endUiLayer.QueueFree();
+		}
 		GetTree().Paused = false;
 		Engine.TimeScale = 1.0;
 		GetTree().ReloadCurrentScene();
