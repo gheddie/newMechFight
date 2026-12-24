@@ -26,12 +26,9 @@ func _ready() -> void:
 	_noise.frequency = 6.5
 
 	for node: Node in find_children("*Light*", "", true, false):
-		print("Treffer: ", get_path_to(node), " -> ", node.get_class())
 		_setup_node(node)
 		for child: Node in node.find_children("*", "", true, false):
 			_setup_node(child)
-
-	print("Aktiviert: ", lights.size(), " Light3D, ", emissive_materials.size(), " leuchtende Materialien")
 
 func _setup_node(node: Node) -> void:
 	if node is Light3D:

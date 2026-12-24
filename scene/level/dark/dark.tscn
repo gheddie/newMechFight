@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://cn11sa6ptm5tr"]
 
 [ext_resource type="PackedScene" uid="uid://dj3vpe0uy3nv5" path="res://scene/combat_entity/robot/robot.tscn" id="1_dohnd"]
-[ext_resource type="Script" uid="uid://bq16k1hu7tj6i" path="res://scene/level/dark/dark.gd" id="1_x6noj"]
+[ext_resource type="Script" uid="uid://cx7qhqmi05331" path="res://scene/level/dark/DarkLevelCs.cs" id="1_pg0sr"]
 [ext_resource type="PackedScene" uid="uid://c1p4tkueu102p" path="res://scene/asset/bcu/bcu.tscn" id="2_x6urs"]
 [ext_resource type="PackedScene" uid="uid://c5co74nwn861d" path="res://scene/asset/door/door.tscn" id="3_geore"]
 [ext_resource type="PackedScene" uid="uid://h56isc6ornvs" path="res://scene/combat_entity/enemy/mech/enemy_mech.tscn" id="5_pg0sr"]
@@ -29,7 +29,7 @@ size = Vector2(100, 100)
 [sub_resource type="WorldBoundaryShape3D" id="WorldBoundaryShape3D_floor"]
 
 [node name="Dark" type="Node3D" unique_id=1837505053]
-script = ExtResource("1_x6noj")
+script = ExtResource("1_pg0sr")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1089283688]
 environment = SubResource("Environment_dark")
