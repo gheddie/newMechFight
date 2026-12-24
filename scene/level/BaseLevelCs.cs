@@ -89,24 +89,9 @@ public partial class BaseLevelCs : Node3D
 		CallDeferred(MethodName.ShowEndOverlay, "MECH ZERSTÖRT", new Color(1.0f, 0.25f, 0.22f, 1.0f));
 	}
 
-	public void fail_level()
-	{
-		FailLevel();
-	}
-
-	public void _fail_level()
-	{
-		FailLevel();
-	}
-
 	public void SuceedLevel()
 	{
 		CallDeferred(MethodName.ShowEndOverlay, "Erfolg", new Color(0.25f, 1.0f, 0.45f, 1.0f));
-	}
-
-	public void suceed_level()
-	{
-		SuceedLevel();
 	}
 
 	private void ShowEndOverlay(string titleText, Color titleColor)
