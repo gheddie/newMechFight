@@ -1,0 +1,19 @@
+﻿Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio 2012
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NewMechFight", "NewMechFight.csproj", "{F46653B4-15C6-451A-9922-323B656445EA}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+	Debug|Any CPU = Debug|Any CPU
+	ExportDebug|Any CPU = ExportDebug|Any CPU
+	ExportRelease|Any CPU = ExportRelease|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{F46653B4-15C6-451A-9922-323B656445EA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F46653B4-15C6-451A-9922-323B656445EA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F46653B4-15C6-451A-9922-323B656445EA}.ExportDebug|Any CPU.ActiveCfg = ExportDebug|Any CPU
+		{F46653B4-15C6-451A-9922-323B656445EA}.ExportDebug|Any CPU.Build.0 = ExportDebug|Any CPU
+		{F46653B4-15C6-451A-9922-323B656445EA}.ExportRelease|Any CPU.ActiveCfg = ExportRelease|Any CPU
+		{F46653B4-15C6-451A-9922-323B656445EA}.ExportRelease|Any CPU.Build.0 = ExportRelease|Any CPU
+	EndGlobalSection
+EndGlobal
