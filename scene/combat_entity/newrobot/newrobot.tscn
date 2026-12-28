@@ -1,0 +1,35 @@
+[gd_scene format=3 uid="uid://bk0i6egxrgkwn"]
+
+[ext_resource type="PackedScene" uid="uid://pvh8o5sa3a0k" path="res://scene/combat_entity/newrobot/NewRobot.gltf" id="1_3e4vf"]
+[ext_resource type="Script" uid="uid://b1prvyihlsdk3" path="res://scene/combat_entity/newrobot/newrobot.cs" id="1_k4twk"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_robot"]
+radius = 1.6
+height = 9.0
+
+[node name="new_robot" type="CharacterBody3D" unique_id=897449786]
+script = ExtResource("1_k4twk")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1928374650]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.5, 0)
+shape = SubResource("CapsuleShape3D_robot")
+
+[node name="NewRobot" parent="." unique_id=1335988512 instance=ExtResource("1_3e4vf")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.063422, 0)
+
+[node name="Skeleton3D" parent="NewRobot/Armature" parent_id_path=PackedInt32Array(1335988512, 1016694217) index="0" unique_id=1064749826]
+bones/0/position = Vector3(2.286415e-16, -0.13999997, -1.2670081e-08)
+bones/2/rotation = Quaternion(-0.7117207, -0.09004396, -0.099209756, 0.68956745)
+bones/3/rotation = Quaternion(0.013681987, -0.0023176442, 0.26156783, 0.9650854)
+bones/4/rotation = Quaternion(-0.12963119, -0.18936348, -0.6137282, 0.7554302)
+bones/6/rotation = Quaternion(0.08810662, -0.69567484, 0.7057314, 0.101079226)
+bones/7/rotation = Quaternion(-0.006858639, 0.0030743831, 0.26149043, 0.9651768)
+bones/8/rotation = Quaternion(-0.14768843, -0.17858092, -0.6098036, 0.75791585)
+bones/10/rotation = Quaternion(-1.0496416e-15, -4.333567e-11, 0.00047886383, 0.9999999)
+bones/17/position = Vector3(0.038881335, -4.0226474, -1.2922636)
+bones/18/position = Vector3(0.03888107, -4.022647, 1.3196734)
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=1649379735]
+transform = Transform3D(-4.222196e-08, 0.25881904, -0.9659258, 1.131334e-08, 0.9659258, 0.25881904, 1, 0, -4.371139e-08, -11, 8.9, 0)
+
+[editable path="NewRobot"]

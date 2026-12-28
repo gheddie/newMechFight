@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://bwtbh4qvpokho"]
+
+[ext_resource type="PackedScene" uid="uid://bk0i6egxrgkwn" path="res://scene/combat_entity/newrobot/newrobot.tscn" id="1_mndje"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_gtpbr"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_gtpbr"]
+points = PackedVector3Array(0.5, 0.5, 0.5, 0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, -0.5, 0.5, -0.5, -0.5, -0.5)
+
+[node name="NewrobotPlayground" type="Node3D" unique_id=1481929890]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1324789125]
+transform = Transform3D(34.030003, 0, 0, 0, 0.19999999, 0, 0, 0, 19.980001, 0, 0, 0)
+mesh = SubResource("BoxMesh_gtpbr")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=692223751]
+transform = Transform3D(34.030003, 0, 0, 0, 0.19999999, 0, 0, 0, 19.980001, 0, 0, 0)
+shape = SubResource("ConvexPolygonShape3D_gtpbr")
+
+[node name="new_robot" parent="." unique_id=897449786 instance=ExtResource("1_mndje")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.45, 4, 1.2)
